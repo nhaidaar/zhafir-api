@@ -22,7 +22,9 @@
     "content:publish": "bun scripts/content.mjs publish"
   },
   "dependencies": {
+    "@effect/sql-d1": "4.2.1",
     "better-auth": "1.7.30",
+    "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.1"
   },
   "devDependencies": {

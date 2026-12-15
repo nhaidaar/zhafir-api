@@ -2,6 +2,14 @@
 
 A Cloudflare Worker for the Zhafir learning app. Effect handles routing, validation and OpenAPI. Better Auth handles parent email codes and sessions. D1 stores accounts, child profiles, curriculum releases and XP receipts. The repository includes its own [sample catalog](content/catalog.json) and has no dependency on the Flutter workspace.
 
+## API structure
+
+Each HTTP module in [src/modules](src/modules) declares routes in `http.ts`. Controllers use the Effect schemas in `schema.ts` to handle requests and map typed failures from `error.ts` to HTTP responses. Services implement business rules and data files build Drizzle queries. The curriculum importer uses the CLI as its entry point and exposes no public write route.
+
+The [Database service](src/database/service.ts) provides Drizzle Effect D1 and executes atomic batches of compiled statements. Better Auth uses the same D1 binding through its native adapter. Existing migrations remain the source of database constraints and deletion triggers.
+
+[Effect Config](src/config.ts) reads Worker bindings first and falls back to the environment. Local Wrangler loads `.dev.vars` or `.env`. Set `BETTER_AUTH_URL` to override the local base URL. Only the local dev command enables simulated email delivery.
+
 ## Run locally
 
 From the repository root with Node.js 24 and Bun 1.4.2, run
@@ -132,7 +140,7 @@ Keep a copy of each published source. Removing a path hides it from the current 
 | `quiz` | Supply `questions`. Optional settings are `count`, `seconds`, `passPercent`, `shuffle`, `shuffleChoices` and `hints`. The default draw uses the whole bank and requires 100% after corrections. |
 | Artwork | Reuse the app’s bundled SVG keys. Lesson images use `subjects/`, `objects/` or `levels/`. Quiz images use `subjects/` or `objects/`. Omit the extension. The validator checks key format. The mobile build must contain the files. |
 
-Each question needs a unique ID within its bank, a type, prompt, answers, hint and explanation. See the [schema and checks](src/content.ts).
+Each question needs a unique ID within its bank, a type, prompt, answers, hint and explanation. See the [catalog schema](src/modules/curriculum/schema.ts) and [publication rules](src/modules/curriculum/service.ts).
 
 | Type | Additional fields and submitted input |
 | --- | --- |

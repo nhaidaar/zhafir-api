@@ -1,8 +1,8 @@
 import { env, exports } from "cloudflare:workers"
 import { expect, it } from "vitest"
 import sample from "../content/catalog.json"
-import { readCatalog } from "../src/content"
-import { publish } from "../src/publish"
+import { readCatalog } from "../src/modules/curriculum/service"
+import { publish } from "../src/modules/curriculum/controller"
 import { gradeFor, learnerHeaders, type Learner } from "./fixtures"
 
 const get = async (path: string, learner?: Learner) =>

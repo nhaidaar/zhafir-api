@@ -1,0 +1,133 @@
+import { and, eq, inArray, max, sum } from "drizzle-orm"
+import { Effect } from "effect"
+import { children, families, limits, receipts, users, verification } from "../../database/schema"
+import { Database } from "../../database/service"
+import { FamilyUnavailable } from "./error"
+
+const unavailable = Effect.mapError(() => new FamilyUnavailable())
+const owned = (parentId: string, id: string) =>
+  and(eq(children.id, id), eq(children.parentId, parentId))
+
+export const setPin = Effect.fn(function* (parentId: string, pinHash: Buffer, resetKey?: string) {
+  const { db, batch } = yield* Database
+  const insert = db.insert(families).values({ parentId, pinHash })
+  if (resetKey) {
+    yield* batch([
+      insert.onConflictDoUpdate({ target: families.parentId, set: { pinHash } }),
+      db.delete(limits).where(eq(limits.key, resetKey)),
+    ]).pipe(unavailable)
+    return true
+  }
+  const created = yield* insert
+    .onConflictDoNothing()
+    .returning({ id: families.parentId })
+    .pipe(unavailable)
+  return created.length > 0
+})
+
+export const gate = Effect.fn(function* (parentId: string) {
+  const { db } = yield* Database
+  const [row] = yield* db
+    .select()
+    .from(families)
+    .where(eq(families.parentId, parentId))
+    .pipe(unavailable)
+  return row
+})
+
+export const clearLimit = Effect.fn(function* (key: string) {
+  const { db } = yield* Database
+  yield* db.delete(limits).where(eq(limits.key, key)).pipe(unavailable)
+})
+
+export const profiles = Effect.fn(function* (parentId: string) {
+  const { db } = yield* Database
+  return yield* db
+    .select({
+      id: children.id,
+      name: children.name,
+      grade: children.grade,
+      avatar: children.avatar,
+      companion: children.companion,
+      consentedAt: children.consentedAt,
+      xp: sum(receipts.earnedXp),
+    })
+    .from(children)
+    .leftJoin(receipts, eq(children.id, receipts.profileId))
+    .where(eq(children.parentId, parentId))
+    .groupBy(children.id)
+    .orderBy(children.consentedAt)
+    .pipe(unavailable)
+})
+
+export const progress = Effect.fn(function* (parentId: string, id: string) {
+  const { db } = yield* Database
+  const { grade, pathId, levelId } = receipts
+  return yield* db
+    .select({
+      grade,
+      pathId,
+      levelId,
+      bestXp: max(receipts.levelXp),
+      bestStars: max(receipts.stars),
+    })
+    .from(children)
+    .leftJoin(receipts, eq(children.id, receipts.profileId))
+    .where(owned(parentId, id))
+    .groupBy(grade, pathId, levelId)
+    .orderBy(grade, pathId, levelId)
+    .pipe(unavailable)
+})
+
+export const add = Effect.fn(function* (child: typeof children.$inferInsert) {
+  const { db } = yield* Database
+  yield* db.insert(children).values(child).pipe(unavailable)
+})
+
+type Changes = Partial<
+  Pick<typeof children.$inferInsert, "grade" | "avatar" | "name" | "companion">
+>
+
+export const edit = Effect.fn(function* (parentId: string, id: string, changes: Changes) {
+  const { db } = yield* Database
+  return yield* db
+    .update(children)
+    .set(changes)
+    .where(owned(parentId, id))
+    .returning({ id: children.id })
+    .pipe(unavailable)
+})
+
+export const find = Effect.fn(function* (parentId: string, id: string) {
+  const { db } = yield* Database
+  return yield* db
+    .select({ id: children.id })
+    .from(children)
+    .where(owned(parentId, id))
+    .pipe(unavailable)
+})
+
+export const remove = Effect.fn(function* (parentId: string, id: string) {
+  const { db } = yield* Database
+  return yield* db
+    .delete(children)
+    .where(owned(parentId, id))
+    .returning({ id: children.id })
+    .pipe(unavailable)
+})
+
+export const deleteAccount = Effect.fn(function* (id: string, email: string, keys: string[]) {
+  const { db, batch } = yield* Database
+  yield* batch([
+    db
+      .delete(verification)
+      .where(
+        inArray(verification.identifier, [
+          "sign-in-otp-" + email,
+          "email-verification-otp-" + email,
+        ]),
+      ),
+    db.delete(limits).where(inArray(limits.key, keys)),
+    db.delete(users).where(eq(users.id, id)),
+  ]).pipe(unavailable)
+})

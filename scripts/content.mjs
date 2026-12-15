@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises"
-import { readCatalog } from "../src/content.ts"
+import { InvalidCatalog } from "../src/modules/curriculum/error.ts"
+import { readCatalog } from "../src/modules/curriculum/service.ts"
 
 const [action, file = "content/catalog.json", ...extra] = process.argv.slice(2)
 try {
   if (!["check", "publish", "seed"].includes(action) || extra.length)
-    throw new Error("Expected check or publish and an optional JSON file")
+    throw new InvalidCatalog({ message: "Expected check, publish or seed and an optional JSON file" })
   const catalog = readCatalog(JSON.parse(await readFile(file, "utf8")))
   let result
   if (action === "check") {
@@ -18,7 +19,7 @@ try {
     }
   } else {
     const { getPlatformProxy } = await import("wrangler")
-    const { publish } = await import("../src/publish.ts")
+    const { publish } = await import("../src/modules/curriculum/controller.ts")
     const platform = await getPlatformProxy({ configPath: "wrangler.jsonc", remoteBindings: false })
     try {
       result = await publish(platform.env.DB, catalog, action)
