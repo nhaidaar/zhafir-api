@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 
 test("checks the standalone curriculum before publishing", () => {
-  const output = execFileSync("pnpm", ["run", "--silent", "content:check"], { encoding: "utf8" })
+  const output = execFileSync("bun", ["run", "--silent", "content:check"], { encoding: "utf8" })
   assert.deepEqual(JSON.parse(output), {
     status: "valid",
     revision: 1,
@@ -24,7 +24,7 @@ function runWith(t, catalog, action = "check") {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, "input.json")
   writeFileSync(file, JSON.stringify(catalog))
-  return spawnSync(process.execPath, ["scripts/content.mjs", action, file], { encoding: "utf8" })
+  return spawnSync("bun", ["scripts/content.mjs", action, file], { encoding: "utf8" })
 }
 
 test("names a missing lesson before a broken map can be published", (t) => {
@@ -106,7 +106,7 @@ test("publishes locally once and protects that revision from a different documen
   function publish(input, action = "publish") {
     writeFileSync(join(cwd, "draft.json"), JSON.stringify(input))
     return spawnSync(
-      process.execPath,
+      "bun",
       [join(process.cwd(), "scripts/content.mjs"), action, "draft.json"],
       { cwd, encoding: "utf8" },
     )

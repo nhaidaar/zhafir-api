@@ -4,12 +4,12 @@ A local Cloudflare Worker for the Zhafir learning app. Effect handles routing, v
 
 ## Run locally
 
-From the repository root with Node.js 24 and pnpm, run
+From the repository root with Node.js 24 and Bun 1.4.2, run
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm run db:setup
-pnpm run dev
+bun install --frozen-lockfile
+bun run db:setup
+bun run dev
 ```
 
 Setup applies local migrations and seeds revision 1 if nothing is published. On an upgrade from the three-quiz preview, run setup before editing content. It brings previous receipts into the new ledger. Repeating setup preserves the current publication and progress.
@@ -18,11 +18,11 @@ Setup applies local migrations and seeds revision 1 if nothing is published. On 
 
 [The Alchemy stack](alchemy.run.ts) declares one R2 bucket and uses Cloudflare for Alchemy state. The local API Worker and D1 database are outside this stack. Local development and tests require no Cloudflare login.
 
-To connect a Cloudflare account, run `ALCHEMY_TUI=1 pnpm alchemy profile edit --add Cloudflare` in an interactive terminal and choose OAuth. Verify the connection with `pnpm alchemy profile list`. The first deployment can also provision Alchemy's shared state infrastructure.
+To connect a Cloudflare account, run `ALCHEMY_TUI=1 bun run alchemy profile edit --add Cloudflare` in an interactive terminal and choose OAuth. Verify the connection with `bun run alchemy profile list`. The first deployment can also provision Alchemy's shared state infrastructure.
 
 ## Try a family locally
 
-Use synthetic profiles on localhost. The D1 ID in `wrangler.jsonc` is a placeholder. The first `pnpm run dev` creates a random `BETTER_AUTH_SECRET` in the ignored `.dev.vars` file. Keep it with your ignored `.wrangler/` database across restarts. If the file already exists, supply a random secret of at least 32 characters there. Changing it invalidates signed tokens and requires PIN recovery.
+Use synthetic profiles on localhost. The D1 ID in `wrangler.jsonc` is a placeholder. The first `bun run dev` creates a random `BETTER_AUTH_SECRET` in the ignored `.dev.vars` file. Keep it with your ignored `.wrangler/` database across restarts. If the file already exists, supply a random secret of at least 32 characters there. Changing it invalidates signed tokens and requires PIN recovery.
 
 Only the local dev command enables simulated delivery. Codes appear in the Worker terminal. No email is sent. Without the local flag and secret, sign-in is unavailable. Keep this setup off public hosts.
 
@@ -81,8 +81,8 @@ Start from a **complete catalog**. Revision 1 contains 33 reusable levels, 83 qu
 4. Check the draft, then publish it locally. Run the commands from the API root.
 
 ```sh
-pnpm run content:check content/draft.json
-pnpm run content:publish content/draft.json
+bun run content:check content/draft.json
+bun run content:publish content/draft.json
 ```
 
 Checking a file performs no database writes. Publishing validates it again and writes the full snapshot in one D1 batch. A rejected publication leaves the last release available. Repeating the same release returns `unchanged`. Changed content needs a higher revision. To restore old content, publish a copy with a new revision.
@@ -167,6 +167,6 @@ For a 409 response, use its `code` to decide what to do.
 
 ## Verify
 
-`pnpm run check` generates Worker types, type-checks, tests the CLI and HTTP behavior against isolated local D1, and builds a minified dry run. `pnpm test` runs both test suites. See [the glossary](CONTEXT.md) for learning and reward terms.
+`bun run check` generates Worker types, type-checks, tests the CLI and HTTP behavior against isolated local D1, and builds a minified dry run. `bun run test` runs both test suites. See [the glossary](CONTEXT.md) for learning and reward terms.
 
 This repository supplies the local backend. Flutter still reads its bundled data. Mobile integration still needs to connect parent sessions, map local child IDs to server IDs, save the download context and sync offline answers with elapsed times.

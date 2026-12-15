@@ -7,17 +7,17 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "predev": "node scripts/local-auth.mjs",
+    "predev": "bun scripts/local-auth.mjs",
     "dev": "wrangler dev --local --ip 127.0.0.1 --var LOCAL_AUTH:1",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "node --test test/*.test.mjs && vitest run",
     "build": "wrangler deploy --dry-run --minify --outdir dist",
-    "check": "pnpm run typecheck && pnpm test && pnpm run build",
-    "db:seed": "node scripts/content.mjs seed",
-    "db:setup": "pnpm run db:migrate && pnpm run db:seed",
-    "content:check": "node scripts/content.mjs check",
-    "content:publish": "node scripts/content.mjs publish"
+    "check": "bun run typecheck && bun run test && bun run build",
+    "db:seed": "bun scripts/content.mjs seed",
+    "db:setup": "bun run db:migrate && bun run db:seed",
+    "content:check": "bun scripts/content.mjs check",
+    "content:publish": "bun scripts/content.mjs publish"
   },
   "dependencies": {
     "better-auth": "1.7.30",
@@ -33,5 +33,5 @@
     "vitest": "5.1.2",
     "wrangler": "4.173.1"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "bun@1.4.2"
 }
