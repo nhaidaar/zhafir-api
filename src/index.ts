@@ -7,16 +7,19 @@ import {
   HttpApiEndpoint,
   HttpApiGroup,
   HttpApiMiddleware,
+  HttpApiSchema,
   OpenApi,
 } from "effect/http-api"
 
-import { demoAuth } from "./profile"
+import { downloads, loadLevel } from "./level"
+import { demoAuth, Profile } from "./profile"
 import { quizzes, submitQuiz } from "./quiz"
-import { catalog, listSubjects } from "./subjects"
+import { catalog, getPath, listSubjects } from "./subjects"
 
 const api = HttpApi.make("Zhafir")
   .add(
     catalog,
+    downloads,
     quizzes,
     HttpApiGroup.make("system").add(
       HttpApiEndpoint.get("health", "/health", {
@@ -34,7 +37,19 @@ const system = HttpApiBuilder.group(api, "system", (handlers) =>
 )
 
 const subjects = HttpApiBuilder.group(api, "catalog", (handlers) =>
-  handlers.handle("subjects", ({ query }) => listSubjects(env.DB, Number(query.grade))),
+  handlers
+    .handle("subjects", ({ query }) => listSubjects(env.DB, Number(query.grade)))
+    .handle("path", ({ params, query }) => getPath(env.DB, Number(query.grade), params.pathId)),
+)
+
+const packages = HttpApiBuilder.group(api, "downloads", (handlers) =>
+  handlers.handle("level", ({ params, query }) =>
+    Effect.gen(function* () {
+      const profile = yield* Profile
+      const body = yield* loadLevel(env.DB, profile, params.pathId, params.levelId, query.revision)
+      return HttpApiSchema.withHeaders({ body, headers: { "cache-control": "private, no-store" } })
+    }),
+  ),
 )
 
 const submissions = HttpApiBuilder.group(api, "quizzes", (handlers) =>
@@ -42,7 +57,7 @@ const submissions = HttpApiBuilder.group(api, "quizzes", (handlers) =>
 )
 
 const routes = HttpApiBuilder.layer(api, { openapiPath: "/openapi.json" }).pipe(
-  Layer.provide([system, subjects, submissions]),
+  Layer.provide([system, subjects, packages, submissions]),
   Layer.provide([demoAuth, HttpApiMiddleware.layerProblemDetails()]),
   Layer.provide(HttpServer.layerServices),
 )

@@ -1,17 +1,6 @@
-import { applyD1Migrations, reset, type D1Migration } from "cloudflare:test"
-import { env, exports } from "cloudflare:workers"
-import { beforeEach, expect, inject, it } from "vitest"
-
-declare module "vitest" {
-  interface ProvidedContext {
-    migrations: D1Migration[]
-  }
-}
-
-beforeEach(async () => {
-  await reset()
-  await applyD1Migrations(env.DB, inject("migrations"))
-})
+import { reset } from "cloudflare:test"
+import { exports } from "cloudflare:workers"
+import { expect, it } from "vitest"
 
 const get = (path: string) => exports.default.fetch("https://zhafir.test" + path)
 

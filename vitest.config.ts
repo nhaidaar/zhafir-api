@@ -9,11 +9,10 @@ export default defineConfig({
     }),
   ],
   test: {
+    include: ["test/**/*.test.ts"],
+    setupFiles: ["./test/setup.ts"],
     provide: {
-      migrations: [
-        ...(await readD1Migrations("migrations")),
-        ...(await readD1Migrations("fixtures")),
-      ],
+      migrations: await readD1Migrations("migrations"),
     },
   },
 })

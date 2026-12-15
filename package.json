@@ -10,11 +10,13 @@
     "dev": "wrangler dev --local --ip 127.0.0.1 --var LOCAL_DEMO:1",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "typecheck": "wrangler types && tsc --noEmit",
-    "test": "vitest run",
+    "test": "node --test test/*.test.mjs && vitest run",
     "build": "wrangler deploy --dry-run --minify --outdir dist",
     "check": "npm run typecheck && npm test && npm run build",
-    "db:seed": "wrangler d1 execute DB --local --file=fixtures/catalog.sql",
-    "db:setup": "npm run db:migrate && npm run db:seed"
+    "db:seed": "node scripts/content.mjs seed",
+    "db:setup": "npm run db:migrate && npm run db:seed",
+    "content:check": "node scripts/content.mjs check",
+    "content:publish": "node scripts/content.mjs publish"
   },
   "dependencies": {
     "effect": "4.2.1"

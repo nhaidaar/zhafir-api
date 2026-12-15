@@ -7,14 +7,16 @@ import {
   OpenApi,
 } from "effect/http-api"
 
-import { Answer, decodeQuestions, gradeQuiz, Id } from "./grading"
+import { Id, Positive } from "./content"
+import { Answer, gradeQuiz } from "./grading"
+import { loadLevel } from "./level"
 import { DemoAuth, Profile } from "./profile"
 
 const Submission = Schema.Struct({
   attemptId: Id,
   pathId: Id,
   levelId: Id,
-  revision: Schema.Int.check(Schema.isGreaterThan(0)),
+  revision: Positive,
   answers: Schema.NonEmptyArray(Answer).check(Schema.isMaxLength(100)),
 })
 const Receipt = Schema.Struct({
@@ -57,37 +59,8 @@ export const quizzes = HttpApiGroup.make("quizzes")
 export function submitQuiz(db: D1Database, body: typeof Submission.Type) {
   return Effect.gen(function* () {
     const profile = yield* Profile
-    const quiz = yield* Effect.tryPromise({
-      try: async () => {
-        const row = await db
-          .prepare(
-            `
-              SELECT l.xp, q.draw_count AS total, q.duration_ms AS durationMs, q.questions,
-                l.position > 1 AND NOT EXISTS (
-                  SELECT 1 FROM levels prev JOIN attempts a
-                    ON a.grade = prev.grade AND a.path_id = prev.path_id AND a.level_id = prev.id
-                  WHERE prev.grade = l.grade AND prev.path_id = l.path_id
-                    AND prev.position = l.position - 1 AND a.profile_id = ?
-                ) AS locked
-              FROM levels l JOIN quizzes q ON q.level_id = l.id
-              WHERE l.grade = ? AND l.path_id = ? AND l.id = ? AND q.revision = ?
-            `,
-          )
-          .bind(profile.id, profile.grade, body.pathId, body.levelId, body.revision)
-          .first<{
-            xp: number
-            total: number
-            durationMs: number | null
-            questions: string
-            locked: number
-          }>()
-        return row && { ...row, questions: decodeQuestions(row.questions) }
-      },
-      catch: () => new HttpApiError.ServiceUnavailable(),
-    })
-    if (!quiz) return yield* new HttpApiError.NotFound()
-    if (quiz.locked) return yield* Effect.fail({ code: "LevelLocked" as const })
-    const score = gradeQuiz(quiz, body.answers)
+    const level = yield* loadLevel(db, profile, body.pathId, body.levelId, body.revision)
+    const score = gradeQuiz(level, body.answers)
     if (!score) return yield* new HttpApiError.UnprocessableEntity()
     const receipt = yield* Effect.tryPromise({
       try: () => recordAttempt(db, profile, body, score),
@@ -118,14 +91,14 @@ async function recordAttempt(
   const insert = db
     .prepare(
       `
-        INSERT INTO attempts (
+        INSERT INTO receipts (
           profile_id, attempt_id, grade, path_id, level_id, revision, digest,
           first_correct, total, stars, earned_xp, level_xp
         )
         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
                MAX(0, ?11 - best), MAX(best, ?11)
         FROM (
-          SELECT COALESCE(MAX(level_xp), 0) AS best FROM attempts
+          SELECT COALESCE(MAX(level_xp), 0) AS best FROM receipts
           WHERE profile_id = ?1 AND grade = ?3 AND path_id = ?4 AND level_id = ?5
         ) WHERE TRUE
         ON CONFLICT (profile_id, attempt_id) DO NOTHING
@@ -150,7 +123,7 @@ async function recordAttempt(
       `
         SELECT attempt_id AS attemptId, first_correct AS firstCorrect, total, stars,
                earned_xp AS earnedXp, level_xp AS levelXp
-        FROM attempts WHERE profile_id = ? AND attempt_id = ? AND digest = ?
+        FROM receipts WHERE profile_id = ? AND attempt_id = ? AND digest = ?
       `,
     )
     .bind(profile.id, attemptId, digest)
