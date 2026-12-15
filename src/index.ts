@@ -24,7 +24,9 @@ import {
 import {
   family,
   getFamily,
+  getProgress,
   setPin,
+  verifyPin,
   createChild,
   editChild,
   withdrawConsent,
@@ -73,7 +75,9 @@ const devices = HttpApiBuilder.group(api, "sessions", (handlers) =>
 const families = HttpApiBuilder.group(api, "family", (handlers) =>
   handlers
     .handle("family", () => getFamily)
+    .handle("progress", ({ params }) => getProgress(params.childId))
     .handle("pin", ({ payload }) => setPin(payload.pin, payload.code))
+    .handle("verifyPin", ({ payload }) => verifyPin(payload.pin))
     .handle("createChild", ({ payload }) => createChild(payload))
     .handle("deleteAccount", ({ payload }) => deleteAccount(payload.code))
     .handle("withdrawConsent", ({ params, payload }) =>

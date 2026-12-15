@@ -403,3 +403,35 @@ it("keeps a queued grade 3 quiz from awarding grade 4 XP on a shared path", asyn
   const reused = await submit({ ...saved, expectedGrade: 4 })
   expect(await reused.json()).toEqual({ code: "AttemptIdReused" })
 })
+
+it("restores completed levels by child and grade even at zero XP and returns only each level's bests", async () => {
+  const headers = await learnerHeaders(3)
+  const id = headers["x-child-id"]
+  const token = headers.authorization.slice("Bearer ".length)
+  const progress = (child = id, bearer = token) =>
+    request("/family/children/" + child + "/progress", undefined, bearer)
+  expect((await progress(id, "invalid")).status).toBe(401)
+  expect((await progress("nonexistent")).status).toBe(404)
+  expect(await (await progress()).json()).toEqual({ levels: [] })
+  await submit(bike("timeout", [90000, 91000, 92000]))
+  const snapshot = await progress()
+  expect(snapshot.headers.get("cache-control")).toContain("no-store")
+  const path = { grade: 3, pathId: "b-bhs", levelId: "b-bhs-1" }
+  expect(await snapshot.json()).toEqual({ levels: [{ ...path, bestXp: 0, bestStars: 1 }] })
+  await submit(bike("fast", [1000, 3000, 5000]))
+  await submit(bike("replay", [90000, 90000, 91000]))
+  expect(await (await progress()).json()).toEqual({
+    levels: [{ ...path, bestXp: 35, bestStars: 3 }],
+  })
+  const sibling = await learnerHeaders("sibling")
+  expect(await (await progress(sibling["x-child-id"])).json()).toEqual({ levels: [] })
+  const edit = await request("/family/children/" + id, { pin, grade: 4 }, token, "PATCH")
+  expect(edit.status).toBe(204)
+  await submit({ ...bike("fourth", [1000, 90000, 90000]), expectedGrade: 4 })
+  expect(await (await progress()).json()).toEqual({
+    levels: [
+      { ...path, bestXp: 35, bestStars: 3 },
+      { ...path, grade: 4, bestXp: 11, bestStars: 1 },
+    ],
+  })
+})

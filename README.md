@@ -52,6 +52,8 @@ Returning families can skip setup and pick an existing child. `GET /family` retu
 
 | Parent action | Authenticated request |
 | --- | --- |
+| Restore a child's progress | `GET /family/children/{childId}/progress` returns `levels` across all grades. Each item has `grade`, `pathId`, `levelId`, `bestXp` and `bestStars`. The row itself means the child completed the level, including at zero XP. Combine scores for the same level with a maximum. No answer history is included. |
+| Open parent settings | `POST /family/pin/verify` with `pin`. A 204 confirms this visit. The check shares the PIN attempt limit with edits. |
 | Edit a profile | `PATCH /family/children/{childId}` with `pin` and one or more of `name`, `grade`, `avatar`, `companion`. Grade changes keep the original ID, XP and saved progress for each grade. |
 | Request a fresh code | `POST /auth/confirmation-code` with `{}`. Read the `email-verification` code for the signed-in parent. Each code authorizes one action. |
 | Recover or set a PIN later | `POST /family/pin` with the new six-digit `pin` and fresh `code`. Signing in again alone cannot replace a PIN. |

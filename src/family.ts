@@ -45,6 +45,13 @@ const Child = Schema.Struct({
   xp: Schema.Int,
 })
 const Details = Schema.Struct({ pinSet: Schema.Boolean, children: Schema.Array(Child) })
+const CompletedLevel = Schema.Struct({
+  grade: Grade,
+  pathId: Id,
+  levelId: Id,
+  bestXp: Schema.Int,
+  bestStars: Schema.Int,
+})
 const Confirmation = Schema.Struct({ confirm: Schema.Literal(true), code: Code })
 const gateErrors = [HttpApiError.Forbidden, RateLimited, HttpApiError.ServiceUnavailable] as const
 
@@ -54,6 +61,13 @@ export const family = HttpApiGroup.make("family")
       success: HttpApiSchema.WithHeaders(Details, { "cache-control": Schema.String }),
       error: HttpApiError.ServiceUnavailable,
     }).annotate(OpenApi.Summary, "List siblings and their lifetime XP"),
+    HttpApiEndpoint.get("progress", "/family/children/:childId/progress", {
+      params: { childId: Id },
+      success: HttpApiSchema.WithHeaders(Schema.Struct({ levels: Schema.Array(CompletedLevel) }), {
+        "cache-control": Schema.String,
+      }),
+      error: [HttpApiError.NotFound, HttpApiError.ServiceUnavailable],
+    }).annotate(OpenApi.Summary, "Restore all completed levels, including zero-XP completions"),
     HttpApiEndpoint.post("pin", "/family/pin", {
       payload: Schema.Struct({ pin: Pin, code: Schema.optionalKey(Code) }),
       success: HttpApiSchema.NoContent,
@@ -62,6 +76,11 @@ export const family = HttpApiGroup.make("family")
       OpenApi.Summary,
       "Set the initial PIN within five minutes of sign-in or supply an email confirmation code",
     ),
+    HttpApiEndpoint.post("verifyPin", "/family/pin/verify", {
+      payload: Schema.Struct({ pin: Pin }),
+      success: HttpApiSchema.NoContent,
+      error: gateErrors,
+    }).annotate(OpenApi.Summary, "Verify the parent PIN for one visit to family settings"),
     HttpApiEndpoint.post("createChild", "/family/children", {
       payload: NewChild,
       success: Schema.Struct({ id: Id }).pipe(HttpApiSchema.status(201)),
@@ -123,8 +142,9 @@ export function setPin(pin: string, code?: string) {
   })
 }
 
-function verifyPin(id: string, pin: string) {
+export function verifyPin(pin: string) {
   return Effect.gen(function* () {
+    const { id } = yield* Parent
     const key = "pin-attempts:" + id
     yield* limit(key, 5, 300)
     const verified = yield* query(async () => {
@@ -159,10 +179,35 @@ export const getFamily = Effect.gen(function* () {
   })
 })
 
+export function getProgress(id: string) {
+  return Effect.gen(function* () {
+    const parent = yield* Parent
+    const { results } = yield* query(() =>
+      env.DB.prepare(
+        `SELECT r.grade, r.path_id AS pathId, r.level_id AS levelId,
+              MAX(r.level_xp) AS bestXp, MAX(r.stars) AS bestStars
+         FROM children c LEFT JOIN receipts r ON r.profile_id=c.id
+        WHERE c.id=? AND c.parent_id=?
+        GROUP BY r.grade, r.path_id, r.level_id
+        ORDER BY r.grade, r.path_id, r.level_id`,
+      )
+        .bind(id, parent.id)
+        .all<typeof CompletedLevel.Type | { grade: null }>(),
+    )
+    if (!results.length) return yield* new HttpApiError.NotFound()
+    // A child without receipts has a single null row from the left join.
+    const levels = results.filter((level) => level.grade !== null)
+    return HttpApiSchema.withHeaders({
+      body: { levels },
+      headers: { "cache-control": "private, no-store" },
+    })
+  })
+}
+
 export function createChild({ pin, name, grade, avatar, companion }: typeof NewChild.Type) {
   return Effect.gen(function* () {
     const parent = yield* Parent
-    yield* verifyPin(parent.id, pin)
+    yield* verifyPin(pin)
     const id = crypto.randomUUID()
     yield* query(() =>
       env.DB.prepare(
@@ -184,7 +229,7 @@ export function editChild(
 ) {
   return Effect.gen(function* () {
     const parent = yield* Parent
-    yield* verifyPin(parent.id, pin)
+    yield* verifyPin(pin)
     const result = yield* query(() =>
       env.DB.prepare(
         `

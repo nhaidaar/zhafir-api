@@ -247,6 +247,9 @@ it("checks the family and selected child on every download and submission, inclu
   const a = await addChild(token)
   const b = await addChild(token)
   const outsider = await parent("elsewhere@example.test")
+  expect((await request("/family/children/" + a + "/progress", undefined, outsider)).status).toBe(
+    404,
+  )
   for (const path of [orchard, "/quiz/submissions"]) {
     expect((await play("local-3-a", a, path)).status).toBe(401)
     expect((await play(token, undefined, path)).status).toBe(400)
@@ -379,6 +382,7 @@ it("documents the family and child headers, consent, PIN format and rate limits 
     "/auth/sign-out": { post: { security } },
     "/family": { get: { security } },
     "/family/pin": { post: { security } },
+    "/family/pin/verify": { post: { security, responses: { "204": {}, "403": {}, "429": {} } } },
     "/family/children": {
       post: {
         security,
@@ -408,4 +412,15 @@ it("documents the family and child headers, consent, PIN format and rate limits 
       },
     },
   })
+})
+
+it("verifies the parent PIN without editing a profile and shares the attempt limit with edits", async () => {
+  const token = await parent()
+  const verify = (pin: string, bearer?: string) => request("/family/pin/verify", { pin }, bearer)
+  expect((await verify(pin)).status).toBe(401)
+  expect((await verify("123", token)).status).toBe(400)
+  expect((await verify(pin, token)).status).toBe(204)
+  for (let i = 0; i < 5; i++) expect((await verify("111111", token)).status).toBe(403)
+  expect((await create(token, { ...child, pin, consent: true })).status).toBe(429)
+  expect(await (await family(token)).json()).toEqual({ pinSet: true, children: [] })
 })
