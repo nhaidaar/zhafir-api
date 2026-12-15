@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 
 test("checks the standalone curriculum before publishing", () => {
-  const output = execFileSync("npm", ["run", "--silent", "content:check"], { encoding: "utf8" })
+  const output = execFileSync("pnpm", ["run", "--silent", "content:check"], { encoding: "utf8" })
   assert.deepEqual(JSON.parse(output), {
     status: "valid",
     revision: 1,

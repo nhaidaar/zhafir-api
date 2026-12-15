@@ -13,9 +13,9 @@
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "node --test test/*.test.mjs && vitest run",
     "build": "wrangler deploy --dry-run --minify --outdir dist",
-    "check": "npm run typecheck && npm test && npm run build",
+    "check": "pnpm run typecheck && pnpm test && pnpm run build",
     "db:seed": "node scripts/content.mjs seed",
-    "db:setup": "npm run db:migrate && npm run db:seed",
+    "db:setup": "pnpm run db:migrate && pnpm run db:seed",
     "content:check": "node scripts/content.mjs check",
     "content:publish": "node scripts/content.mjs publish"
   },
@@ -24,9 +24,14 @@
     "effect": "4.2.1"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@cloudflare/vitest-plugin": "1.11.3",
+    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-node": "4.2.1",
+    "alchemy": "2.0.0-beta.88",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "wrangler": "4.173.1"
-  }
+  },
+  "packageManager": "pnpm@12.29.0"
 }
