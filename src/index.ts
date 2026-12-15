@@ -1,15 +1,7 @@
 import { env } from "cloudflare:workers"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
-import {
-  HttpApi,
-  HttpApiBuilder,
-  HttpApiEndpoint,
-  HttpApiGroup,
-  HttpApiMiddleware,
-  HttpApiSchema,
-  OpenApi,
-} from "effect/http-api"
+import { HttpApiBuilder, HttpApiMiddleware, HttpApiSchema } from "effect/http-api"
 
 import {
   authentication,
@@ -34,30 +26,11 @@ import {
 } from "./family"
 import { downloads, loadLevel } from "./level"
 import { quizzes, submitQuiz } from "./quiz"
-import { catalog, getPath, listSubjects } from "./subjects"
+import { catalogApi, catalogHandlers } from "./catalog-api"
 
-const api = HttpApi.make("Zhafir")
-  .add(
-    authentication,
-    sessions,
-    family,
-    catalog,
-    downloads,
-    quizzes,
-    HttpApiGroup.make("system").add(
-      HttpApiEndpoint.get("health", "/health", {
-        success: Schema.Struct({ status: Schema.Literal("ok") }),
-      }).annotate(OpenApi.Summary, "Check Worker liveness"),
-    ),
-  )
-  .annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
-  .annotate(OpenApi.Title, "Zhafir")
-  .annotate(OpenApi.Version, "0.1.0")
+const api = catalogApi
+  .add(authentication, sessions, family, downloads, quizzes)
   .middleware(HttpApiMiddleware.ProblemDetails)
-
-const system = HttpApiBuilder.group(api, "system", (handlers) =>
-  handlers.handle("health", () => Effect.succeed({ status: "ok" as const })),
-)
 
 const login = HttpApiBuilder.group(api, "authentication", (handlers) =>
   handlers
@@ -86,12 +59,6 @@ const families = HttpApiBuilder.group(api, "family", (handlers) =>
     .handle("editChild", ({ params, payload }) => editChild(params.childId, payload)),
 )
 
-const subjects = HttpApiBuilder.group(api, "catalog", (handlers) =>
-  handlers
-    .handle("subjects", ({ query }) => listSubjects(env.DB, Number(query.grade)))
-    .handle("path", ({ params, query }) => getPath(env.DB, Number(query.grade), params.pathId)),
-)
-
 const packages = HttpApiBuilder.group(api, "downloads", (handlers) =>
   handlers.handle("level", ({ params, query, headers }) =>
     Effect.gen(function* () {
@@ -114,7 +81,7 @@ const submissions = HttpApiBuilder.group(api, "quizzes", (handlers) =>
 )
 
 const routes = HttpApiBuilder.layer(api, { openapiPath: "/openapi.json" }).pipe(
-  Layer.provide([system, login, devices, families, subjects, packages, submissions]),
+  Layer.provide([catalogHandlers, login, devices, families, packages, submissions]),
   Layer.provide([familyAuth, HttpApiMiddleware.layerProblemDetails()]),
   Layer.provide(HttpServer.layerServices),
 )

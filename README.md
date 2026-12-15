@@ -1,6 +1,6 @@
 # Zhafir API
 
-A local Cloudflare Worker for the Zhafir learning app. Effect handles routing, validation and OpenAPI. Better Auth handles parent email codes and sessions. D1 stores accounts, child profiles, curriculum releases and XP receipts. The repository includes its own [sample catalog](content/catalog.json) and has no dependency on the Flutter workspace.
+A Cloudflare Worker for the Zhafir learning app. Effect handles routing, validation and OpenAPI. Better Auth handles parent email codes and sessions. D1 stores accounts, child profiles, curriculum releases and XP receipts. The repository includes its own [sample catalog](content/catalog.json) and has no dependency on the Flutter workspace.
 
 ## Run locally
 
@@ -16,20 +16,37 @@ Setup applies local migrations and seeds revision 1 if nothing is published. On 
 
 ## Cloudflare infrastructure
 
-[The Alchemy stack](alchemy.run.ts) declares one R2 bucket and uses Cloudflare for Alchemy state. The local API Worker and D1 database are outside this stack. Local development and tests require no Cloudflare login.
+[The Alchemy stack](alchemy.run.ts) adds the read-only [staging Worker](src/staging.ts) and D1 database only in the staging environment. The production definition still contains only a private R2 bucket. Local development and tests require no Cloudflare login.
 
 To connect a Cloudflare account, run `ALCHEMY_TUI=1 bun run alchemy profile edit --add Cloudflare` in an interactive terminal and choose OAuth. Verify the connection with `bun run alchemy profile list`. The first deployment can also provision Alchemy's shared state infrastructure.
 
-Run `bun run alchemy state bootstrap` once to create or adopt the account's shared state store. Confirm bootstrap and each deployment separately. Each stage gets one private R2 bucket. No domains are bound by this stack.
+Run `bun run alchemy state bootstrap` once to create or adopt the account's shared state store. Confirm bootstrap and each deployment separately. Both buckets stay private.
 
 | Stage | Deployment command | R2 bucket |
 | --- | --- | --- |
 | `staging` | `bun run deploy:staging` | `zhafir-bucket-staging` |
 | `production` | `bun run deploy:production` | `zhafir-bucket-production` |
 
-Verify staging first. Reserve production for an approved release of the same commit.
+### Staging API
 
-| Planned hostname | Staging | Production |
+1. Run `bun run check` and `bun run alchemy plan --stage staging --detailed`. The stack validates `content/catalog.json` and writes a generated SQL import to the ignored `.alchemy/` directory.
+2. After approval, run `bun run deploy:staging`. Alchemy applies the numbered migrations to `zhafir-db-staging`, imports the catalog and binds the database to `zhafir-api-staging` as `DB`. Alchemy skips unchanged SQL files. Increase the catalog revision for every content change. A repeated primary key fails the import to protect published material.
+3. Check the staging URL after DNS and TLS are ready. Expect a healthy Worker, a Matematika path and two levels on the sample map.
+
+```sh
+api=https://api.zhafir-staging.naufal.work
+curl -fsS "$api/health"
+curl -fsS "$api/subjects?grade=3"
+curl -fsS "$api/paths/b-mtk?grade=3"
+```
+
+Staging exposes only these three GET routes and `/openapi.json`. The full API documented below runs locally. Authentication, profile management, lesson downloads with answers and quiz submissions remain local until email delivery is ready. The Worker uses its custom domain with workers.dev disabled.
+
+### Hostnames
+
+Only the staging API hostname is configured by this change.
+
+| Service | Staging | Production |
 | --- | --- | --- |
 | Web and CMS (`/admin`) | `zhafir-staging.naufal.work` | `zhafir.naufal.work` |
 | API | `api.zhafir-staging.naufal.work` | `api.zhafir.naufal.work` |
