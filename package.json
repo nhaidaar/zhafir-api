@@ -7,7 +7,8 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "wrangler dev --local --ip 127.0.0.1 --var LOCAL_DEMO:1",
+    "predev": "node scripts/local-auth.mjs",
+    "dev": "wrangler dev --local --ip 127.0.0.1 --var LOCAL_AUTH:1",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "node --test test/*.test.mjs && vitest run",
@@ -19,6 +20,7 @@
     "content:publish": "node scripts/content.mjs publish"
   },
   "dependencies": {
+    "better-auth": "1.7.30",
     "effect": "4.2.1"
   },
   "devDependencies": {

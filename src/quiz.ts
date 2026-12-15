@@ -7,16 +7,19 @@ import {
   OpenApi,
 } from "effect/http-api"
 
-import { Id, Positive } from "./content"
+import { FamilyAuth } from "./auth"
+import { Grade, Id, Positive } from "./content"
 import { Answer, gradeQuiz } from "./grading"
-import { loadLevel } from "./level"
-import { DemoAuth, Profile } from "./profile"
+import { childHeaders, loadLevel } from "./level"
 
 const Submission = Schema.Struct({
   attemptId: Id,
   pathId: Id,
   levelId: Id,
   revision: Positive,
+  expectedGrade: Grade.annotate({
+    description: "The grade saved with the downloaded level. A mismatch cannot award XP.",
+  }),
   answers: Schema.NonEmptyArray(Answer).check(Schema.isMaxLength(100)),
 })
 const Receipt = Schema.Struct({
@@ -33,12 +36,13 @@ const Receipt = Schema.Struct({
 })
 
 const Conflict = Schema.Struct({
-  code: Schema.Literals(["LevelLocked", "AttemptIdReused"]),
+  code: Schema.Literals(["LevelLocked", "AttemptIdReused", "GradeChanged"]),
 }).pipe(HttpApiSchema.status(409))
 
 export const quizzes = HttpApiGroup.make("quizzes")
   .add(
     HttpApiEndpoint.post("submit", "/quiz/submissions", {
+      headers: childHeaders,
       payload: Submission,
       success: Receipt,
       error: [
@@ -54,26 +58,29 @@ export const quizzes = HttpApiGroup.make("quizzes")
         "Send answers in play order, including corrections. Reuse the same attemptId and body to retrieve the original receipt. A replay needs a new attemptId and earns only an improvement.",
       ),
   )
-  .middleware(DemoAuth)
+  .middleware(FamilyAuth)
 
-export function submitQuiz(db: D1Database, body: typeof Submission.Type) {
+export function submitQuiz(db: D1Database, childId: string, body: typeof Submission.Type) {
   return Effect.gen(function* () {
-    const profile = yield* Profile
-    const level = yield* loadLevel(db, profile, body.pathId, body.levelId, body.revision)
+    const level = yield* loadLevel(db, childId, body.pathId, body.levelId, body.revision)
+    if (level.grade !== body.expectedGrade)
+      return yield* Effect.fail({ code: "GradeChanged" as const })
     const score = gradeQuiz(level, body.answers)
     if (!score) return yield* new HttpApiError.UnprocessableEntity()
     const receipt = yield* Effect.tryPromise({
-      try: () => recordAttempt(db, profile, body, score),
+      try: () => recordAttempt(db, childId, level.grade, body, score),
       catch: () => new HttpApiError.ServiceUnavailable(),
     })
-    if (!receipt) return yield* Effect.fail({ code: "AttemptIdReused" as const })
+    if (!receipt) return yield* new HttpApiError.NotFound()
+    if (receipt.attemptId === null) return yield* Effect.fail({ code: "AttemptIdReused" as const })
     return receipt
   })
 }
 
 async function recordAttempt(
   db: D1Database,
-  profile: typeof Profile.Service,
+  childId: string,
+  grade: number,
   body: typeof Submission.Type,
   score: NonNullable<ReturnType<typeof gradeQuiz>>,
 ) {
@@ -100,14 +107,14 @@ async function recordAttempt(
         FROM (
           SELECT COALESCE(MAX(level_xp), 0) AS best FROM receipts
           WHERE profile_id = ?1 AND grade = ?3 AND path_id = ?4 AND level_id = ?5
-        ) WHERE TRUE
+        ) WHERE EXISTS (SELECT 1 FROM children WHERE id=?1 AND grade=?3)
         ON CONFLICT (profile_id, attempt_id) DO NOTHING
       `,
     )
     .bind(
-      profile.id,
+      childId,
       attemptId,
-      profile.grade,
+      grade,
       pathId,
       levelId,
       revision,
@@ -123,10 +130,13 @@ async function recordAttempt(
       `
         SELECT attempt_id AS attemptId, first_correct AS firstCorrect, total, stars,
                earned_xp AS earnedXp, level_xp AS levelXp
-        FROM receipts WHERE profile_id = ? AND attempt_id = ? AND digest = ?
+        FROM children c LEFT JOIN receipts r
+          ON r.profile_id=c.id AND r.grade=c.grade AND r.attempt_id=? AND r.digest=?
+        WHERE c.id=? AND c.grade=?
       `,
     )
-    .bind(profile.id, attemptId, digest)
-  const results = await db.batch<typeof Receipt.Type>([insert, read])
+    .bind(attemptId, digest, childId, grade)
+  // A missing child produces no row. A reused attempt with different data produces a null join.
+  const results = await db.batch<typeof Receipt.Type | { attemptId: null }>([insert, read])
   return results[1]!.results[0]
 }

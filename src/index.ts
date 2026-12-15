@@ -11,13 +11,34 @@ import {
   OpenApi,
 } from "effect/http-api"
 
+import {
+  authentication,
+  sendCode,
+  signIn,
+  sessions,
+  confirmationCode,
+  currentSession,
+  signOut,
+  familyAuth,
+} from "./auth"
+import {
+  family,
+  getFamily,
+  setPin,
+  createChild,
+  editChild,
+  withdrawConsent,
+  deleteAccount,
+} from "./family"
 import { downloads, loadLevel } from "./level"
-import { demoAuth, Profile } from "./profile"
 import { quizzes, submitQuiz } from "./quiz"
 import { catalog, getPath, listSubjects } from "./subjects"
 
 const api = HttpApi.make("Zhafir")
   .add(
+    authentication,
+    sessions,
+    family,
     catalog,
     downloads,
     quizzes,
@@ -36,6 +57,31 @@ const system = HttpApiBuilder.group(api, "system", (handlers) =>
   handlers.handle("health", () => Effect.succeed({ status: "ok" as const })),
 )
 
+const login = HttpApiBuilder.group(api, "authentication", (handlers) =>
+  handlers
+    .handle("code", ({ payload }) => sendCode(payload.email))
+    .handle("signIn", ({ payload }) => signIn(payload.email, payload.code)),
+)
+
+const devices = HttpApiBuilder.group(api, "sessions", (handlers) =>
+  handlers
+    .handle("session", () => currentSession)
+    .handle("confirmationCode", () => confirmationCode)
+    .handle("signOut", () => signOut),
+)
+
+const families = HttpApiBuilder.group(api, "family", (handlers) =>
+  handlers
+    .handle("family", () => getFamily)
+    .handle("pin", ({ payload }) => setPin(payload.pin, payload.code))
+    .handle("createChild", ({ payload }) => createChild(payload))
+    .handle("deleteAccount", ({ payload }) => deleteAccount(payload.code))
+    .handle("withdrawConsent", ({ params, payload }) =>
+      withdrawConsent(params.childId, payload.code),
+    )
+    .handle("editChild", ({ params, payload }) => editChild(params.childId, payload)),
+)
+
 const subjects = HttpApiBuilder.group(api, "catalog", (handlers) =>
   handlers
     .handle("subjects", ({ query }) => listSubjects(env.DB, Number(query.grade)))
@@ -43,22 +89,29 @@ const subjects = HttpApiBuilder.group(api, "catalog", (handlers) =>
 )
 
 const packages = HttpApiBuilder.group(api, "downloads", (handlers) =>
-  handlers.handle("level", ({ params, query }) =>
+  handlers.handle("level", ({ params, query, headers }) =>
     Effect.gen(function* () {
-      const profile = yield* Profile
-      const body = yield* loadLevel(env.DB, profile, params.pathId, params.levelId, query.revision)
+      const body = yield* loadLevel(
+        env.DB,
+        headers["x-child-id"],
+        params.pathId,
+        params.levelId,
+        query.revision,
+      )
       return HttpApiSchema.withHeaders({ body, headers: { "cache-control": "private, no-store" } })
     }),
   ),
 )
 
 const submissions = HttpApiBuilder.group(api, "quizzes", (handlers) =>
-  handlers.handle("submit", ({ payload }) => submitQuiz(env.DB, payload)),
+  handlers.handle("submit", ({ payload, headers }) =>
+    submitQuiz(env.DB, headers["x-child-id"], payload),
+  ),
 )
 
 const routes = HttpApiBuilder.layer(api, { openapiPath: "/openapi.json" }).pipe(
-  Layer.provide([system, subjects, packages, submissions]),
-  Layer.provide([demoAuth, HttpApiMiddleware.layerProblemDetails()]),
+  Layer.provide([system, login, devices, families, subjects, packages, submissions]),
+  Layer.provide([familyAuth, HttpApiMiddleware.layerProblemDetails()]),
   Layer.provide(HttpServer.layerServices),
 )
 const { handler } = HttpRouter.toWebHandler(routes, { disableLogger: true })

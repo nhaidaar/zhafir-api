@@ -2,6 +2,20 @@
 
 Indonesian children in grades 1–6 learn through Materi, Latihan and Kuis.
 
+## Family
+
+**Parent account (akun orang tua)**
+
+A parent signs in by email and manages a family of child profiles. A device session belongs to that family. The parent PIN protects profile changes on shared devices.
+
+**Child profile (profil anak)**
+
+One learner's identity across grade changes. Siblings can share a nickname. Each has a separate ID, progress and XP. A device selects a child for each learning request.
+
+**Child data permission (izin data anak)**
+
+A parent gives permission separately for each child before the profile is stored. Withdrawing permission erases that child's profile and learning data across grades. Deleting the parent account removes the entire family.
+
 ## Curriculum
 
 **Subject (mata pelajaran)**

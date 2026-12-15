@@ -1,6 +1,7 @@
 import { reset } from "cloudflare:test"
 import { exports } from "cloudflare:workers"
 import { expect, it } from "vitest"
+import { gradeFor, learnerHeaders, pin, request, type Learner } from "./fixtures"
 
 const get = (path: string) => exports.default.fetch("https://zhafir.test" + path)
 
@@ -141,11 +142,11 @@ const oranges = {
   ],
 } as const
 
-function submit(body: unknown, token = "local-3-a") {
+async function submit(body: object, learner: Learner = 3) {
   return exports.default.fetch("https://zhafir.test/quiz/submissions", {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer " + token },
-    body: JSON.stringify(body),
+    headers: { "content-type": "application/json", ...(await learnerHeaders(learner)) },
+    body: JSON.stringify({ expectedGrade: gradeFor(learner), ...body }),
   })
 }
 
@@ -180,7 +181,7 @@ it("credits a level only once across concurrent submissions and keeps siblings s
     }),
   )
   expect(receipts.map((r) => r.earnedXp).sort()).toEqual([0, 0, 0, 0, 35])
-  const sibling = await submit({ ...oranges, attemptId: "race-0" }, "local-3-b")
+  const sibling = await submit({ ...oranges, attemptId: "race-0" }, "sibling")
   expect(await sibling.json()).toMatchObject({ earnedXp: 35, levelXp: 35 })
 })
 
@@ -307,12 +308,12 @@ it("unlocks Berbagi rata only for the profile that finished Kebun jeruk", async 
     earnedXp: 15,
     levelXp: 15,
   })
-  expect((await submit(sharing, "local-3-b")).status).toBe(409)
+  expect((await submit(sharing, "sibling")).status).toBe(409)
 })
 
 it("selects the grade 4 path for the shared quiz bank from the profile", async () => {
-  expect((await submit(oranges, "local-4-a")).status).toBe(404)
-  const response = await submit({ ...oranges, pathId: "4-mtk" }, "local-4-a")
+  expect((await submit(oranges, 4)).status).toBe(404)
+  const response = await submit({ ...oranges, pathId: "4-mtk" }, 4)
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ earnedXp: 35 })
 })
@@ -320,6 +321,8 @@ it("selects the grade 4 path for the shared quiz bank from the profile", async (
 it.each([
   { profileId: "adi" },
   { grade: 4 },
+  { expectedGrade: undefined },
+  { expectedGrade: 7 },
   { earnedXp: 9999 },
   { stars: 3 },
   { attemptId: "" },
@@ -339,14 +342,14 @@ it.each([
   expect(await res.json()).toMatchObject({ status: 400 })
 })
 
-it("requires a known local profile for quiz submission", async () => {
+it("requires an authenticated child profile for quiz submission", async () => {
   const missing = await exports.default.fetch("https://zhafir.test/quiz/submissions", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(oranges),
   })
   expect(missing.status).toBe(401)
-  expect((await submit(oranges, "unknown")).status).toBe(401)
+  expect((await request("/quiz/submissions", oranges, "unknown")).status).toBe(401)
 })
 
 it.each([{ revision: 2 }, { levelId: "missing" }, { pathId: "b-bhs" }])(
@@ -373,9 +376,30 @@ it("shares one receipt across concurrent retries and caps concurrent improvement
 })
 
 it("keeps storage errors private and retryable if D1 is uninitialized", async () => {
+  await learnerHeaders()
   await reset()
   for (const response of [await get("/subjects?grade=3"), await submit(oranges)]) {
     expect(response.status).toBe(503)
     expect(await response.text()).not.toMatch(/D1_ERROR|no such table|SELECT|INSERT/)
   }
+})
+
+it("keeps a queued grade 3 quiz from awarding grade 4 XP on a shared path", async () => {
+  const headers = await learnerHeaders(3)
+  const token = headers.authorization.slice("Bearer ".length)
+  const change = (grade: number) =>
+    request("/family/children/" + headers["x-child-id"], { pin, grade }, token, "PATCH")
+  const saved = bike("shared", [1000, 2000, 3000])
+  expect((await change(4)).status).toBe(204)
+  const conflict = await submit(saved)
+  expect(conflict.status).toBe(409)
+  expect(await conflict.json()).toEqual({ code: "GradeChanged" })
+  expect(await (await request("/family", undefined, token)).json()).toMatchObject({
+    children: [{ grade: 4, xp: 0 }],
+  })
+  expect((await change(3)).status).toBe(204)
+  expect(await (await submit(saved)).json()).toMatchObject({ earnedXp: 35 })
+  expect((await change(4)).status).toBe(204)
+  const reused = await submit({ ...saved, expectedGrade: 4 })
+  expect(await reused.json()).toEqual({ code: "AttemptIdReused" })
 })

@@ -1,6 +1,6 @@
 # Zhafir API
 
-A local Cloudflare Worker for the Zhafir learning app. Effect handles routing, validation and OpenAPI. D1 stores curriculum releases and XP receipts. The repository includes its own [sample catalog](content/catalog.json) and has no dependency on the Flutter workspace.
+A local Cloudflare Worker for the Zhafir learning app. Effect handles routing, validation and OpenAPI. Better Auth handles parent email codes and sessions. D1 stores accounts, child profiles, curriculum releases and XP receipts. The repository includes its own [sample catalog](content/catalog.json) and has no dependency on the Flutter workspace.
 
 ## Run locally
 
@@ -14,7 +14,54 @@ npm run dev
 
 Setup applies local migrations and seeds revision 1 if nothing is published. On an upgrade from the three-quiz preview, run setup before editing content. It brings previous receipts into the new ledger. Repeating setup preserves the current publication and progress.
 
-The Worker listens on `127.0.0.1:8787`. The D1 ID is a local placeholder. Keep the demo on localhost and use synthetic profiles. The database under `.wrangler/` stays out of Git.
+## Try a family locally
+
+Use synthetic profiles on localhost. The D1 ID in `wrangler.jsonc` is a placeholder. The first `npm run dev` creates a random `BETTER_AUTH_SECRET` in the ignored `.dev.vars` file. Keep it with your ignored `.wrangler/` database across restarts. If the file already exists, supply a random secret of at least 32 characters there. Changing it invalidates signed tokens and requires PIN recovery.
+
+Only the local dev command enables simulated delivery. Codes appear in the Worker terminal. No email is sent. Without the local flag and secret, sign-in is unavailable. Keep this setup off public hosts.
+
+In a second terminal, use curl and jq to request a code. The same flow registers a new parent or signs in an existing one.
+
+```sh
+api=http://127.0.0.1:8787
+curl -fsS "$api/auth/code" --json '{"email":"parent@example.test"}'
+```
+
+Enter the six digits printed beside `sign-in` when prompted.
+
+```sh
+printf 'Email code  '
+read -r code
+token=$(curl -fsS "$api/auth/sign-in" \
+  --json "{\"email\":\"parent@example.test\",\"code\":\"$code\"}" | jq -er .token)
+auth="Authorization: Bearer $token"
+curl -fsS "$api/auth/session" -H "$auth"
+curl -fsS "$api/family" -H "$auth"
+```
+
+For a new family, set the PIN within five minutes of sign-in. Create a child only after the parent grants permission. This example uses a sample PIN.
+
+```sh
+curl -fsS "$api/family/pin" -H "$auth" --json '{"pin":"042781"}'
+child=$(curl -fsS "$api/family/children" -H "$auth" \
+  --json '{"pin":"042781","consent":true,"name":"Dara","grade":3,"avatar":"bird","companion":"bilu"}' \
+  | jq -er .id)
+```
+
+Returning families can skip setup and pick an existing child. `GET /family` returns `pinSet` and each child's ID, nickname, grade, avatar, companion, consent time and lifetime XP. Siblings can share a name. Select by ID using `X-Child-Id` on each download and submission. Switching requires no PIN. Each device can choose a different sibling.
+
+| Parent action | Authenticated request |
+| --- | --- |
+| Edit a profile | `PATCH /family/children/{childId}` with `pin` and one or more of `name`, `grade`, `avatar`, `companion`. Grade changes keep the original ID, XP and saved progress for each grade. |
+| Request a fresh code | `POST /auth/confirmation-code` with `{}`. Read the `email-verification` code for the signed-in parent. Each code authorizes one action. |
+| Recover or set a PIN later | `POST /family/pin` with the new six-digit `pin` and fresh `code`. Signing in again alone cannot replace a PIN. |
+| Withdraw consent | `POST /family/children/{childId}/withdraw-consent` with `confirm: true` and fresh `code`. This erases that child's profile and receipts across grades. Removing the last child signs the family out and keeps the parent account. |
+| Delete the family | `POST /family/delete` with `confirm: true` and fresh `code`. This erases the parent, PIN, children and receipts, invalidates outstanding codes and revokes every device session. |
+| Sign out on this device | `POST /auth/sign-out`. Other sessions and family data remain available. |
+
+Codes expire after five minutes and allow three guesses. Each mailbox can request three codes of each kind per minute. Five failed PIN attempts within five minutes block further attempts for the rest of that window, including on other devices. Email recovery clears the PIN block.
+
+The previous fixed demo tokens no longer work. Legacy demo receipts stay in D1 without being assigned to new families.
 
 ## Add or edit a lesson
 
@@ -64,20 +111,19 @@ curl -fsS http://127.0.0.1:8787/health
 curl -fsS 'http://127.0.0.1:8787/subjects?grade=3'
 curl -fsS 'http://127.0.0.1:8787/paths/b-mtk?grade=3'
 curl -fsS 'http://127.0.0.1:8787/paths/b-mtk/levels/b-mtk-1?revision=1' \
-  -H 'Authorization: Bearer local-3-a'
+  -H "$auth" -H "X-Child-Id: $child"
 curl -fsS http://127.0.0.1:8787/openapi.json
 ```
-
-`npm run dev` enables one sample token per grade, `local-1-a` through `local-6-a`. Use `local-3-b` to try a sibling. Without the `LOCAL_DEMO=1` binding, downloads and submissions return 401. Replace these fixtures with family authentication before hosting.
 
 ## Sync a completed quiz
 
 ```sh
 curl -fsS http://127.0.0.1:8787/quiz/submissions \
-  -H 'Authorization: Bearer local-3-a' \
+  -H "$auth" -H "X-Child-Id: $child" \
   -H 'Content-Type: application/json' \
   --data '{
     "attemptId": "sample-001",
+    "expectedGrade": 3,
     "pathId": "b-mtk",
     "levelId": "b-mtk-1",
     "revision": 1,
@@ -95,16 +141,24 @@ The first completion on a fresh profile returns
 {"attemptId":"sample-001","firstCorrect":3,"total":3,"stars":3,"earnedXp":35,"levelXp":35}
 ```
 
+Queue the original child ID, downloaded grade, revision, attempt ID and answers together. Send that grade as `expectedGrade` when connectivity returns, even after switching siblings. The server checks it against the selected child's current grade. It cannot override a grade.
+
 The Worker regrades the exact revision. Send the draw in play order, followed by corrections for missed questions in the same order until the threshold is reached. Each submission accepts up to 100 answer entries including corrections. D1 stores the receipt and request digest. Raw answers stay on the device.
 
 - Retry a failed sync with the same attempt ID and body. Apply each receipt once. Retries return the historical best from that receipt.
 - Replay with a new attempt ID. `earnedXp` is the gain over the previous best across revisions. `levelXp` is the best when the receipt was issued.
 - Timed submissions require nondecreasing `elapsedMs` for each answer. Only correct first answers strictly before the deadline earn XP. Two of three timely answers earn 23 of 35 XP. A perfect replay adds 12. The device reports elapsed time and the offline draw. The Worker cannot independently verify either.
 
-Invalid requests return 400, unknown profiles 401, and missing placements or revisions 404. On 409 `LevelLocked`, sync the previous level first. On 409 `AttemptIdReused`, preserve the original submission. Invalid or incomplete rounds return 422. Retry storage failures (503) with the same attempt ID.
+Invalid requests return 400. A missing, invalid or expired session returns 401. A failed parent check returns 403. An unknown child, a child from another family and a missing placement or revision return 404. Invalid or incomplete rounds return 422. Wait for the relevant limit window on 429. Retry storage failures (503) with the same attempt ID.
+
+For a 409 response, use its `code` to decide what to do.
+
+- `LevelLocked` means the previous level must sync first.
+- `AttemptIdReused` means the attempt ID already belongs to a different submission. Preserve the original.
+- `GradeChanged` means the downloaded grade differs from the current grade on a shared path. Keep the queued answers for the original grade. A path that no longer exists in the current grade can also return 404. Never relabel a queued attempt to force a match.
 
 ## Verify
 
 `npm run check` generates Worker types, type-checks, tests the CLI and HTTP behavior against isolated local D1, and builds a minified dry run. `npm test` runs both test suites. See [the glossary](CONTEXT.md) for learning and reward terms.
 
-This repository supplies the local backend. Flutter still reads its bundled data. Mobile integration will need to save the download revision, active time per answer and a stable attempt ID for retries.
+This repository supplies the local backend. Flutter still reads its bundled data. Mobile integration still needs to connect parent sessions, map local child IDs to server IDs, save the download context and sync offline answers with elapsed times.

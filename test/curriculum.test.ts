@@ -3,10 +3,11 @@ import { expect, it } from "vitest"
 import sample from "../content/catalog.json"
 import { readCatalog } from "../src/content"
 import { publish } from "../src/publish"
+import { gradeFor, learnerHeaders, type Learner } from "./fixtures"
 
-const get = (path: string, token?: string) =>
+const get = async (path: string, learner?: Learner) =>
   exports.default.fetch("https://zhafir.test" + path, {
-    headers: token ? { authorization: "Bearer " + token } : {},
+    headers: learner ? await learnerHeaders(learner) : {},
   })
 
 it("serves ordered map previews without lesson answers", async () => {
@@ -59,7 +60,7 @@ it("updates the subject catalog and path in the same publication", async () => {
 
 const orchard = "/paths/b-mtk/levels/b-mtk-1"
 it("downloads the exact lesson, practice, offline feedback and placement", async () => {
-  const response = await get(orchard + "?revision=1", "local-3-a")
+  const response = await get(orchard + "?revision=1", 3)
   expect(response.status).toBe(200)
   expect(response.headers.get("cache-control")).toContain("no-store")
   const level = sample.levels.find((l) => l.id === "b-mtk-1")
@@ -76,26 +77,33 @@ it("downloads the exact lesson, practice, offline feedback and placement", async
 
 it("limits offline answer keys to a known learner on their own unlocked path", async () => {
   expect((await get(orchard)).status).toBe(401)
-  expect((await get(orchard, "local-4-a")).status).toBe(404)
-  expect((await get(orchard + "?revision=0", "local-3-a")).status).toBe(400)
-  expect((await get(orchard + "?revision=2", "local-3-a")).status).toBe(404)
-  const locked = await get("/paths/b-mtk/levels/b-mtk-2", "local-3-a")
+  expect((await get(orchard, 4)).status).toBe(404)
+  expect((await get(orchard + "?revision=0", 3)).status).toBe(400)
+  expect((await get(orchard + "?revision=2", 3)).status).toBe(404)
+  const locked = await get("/paths/b-mtk/levels/b-mtk-2", 3)
   expect(locked.status).toBe(409)
   expect(await locked.json()).toEqual({ code: "LevelLocked" })
 })
 
-function submit(
+async function submit(
   levelId: string,
   pathId: string,
   answers: { questionId: string; input: string[]; elapsedMs?: number }[],
   attemptId: string,
-  token = "local-3-a",
+  learner: Learner = 3,
   revision = 1,
 ) {
   return exports.default.fetch("https://zhafir.test/quiz/submissions", {
     method: "POST",
-    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-    body: JSON.stringify({ levelId, pathId, answers, attemptId, revision }),
+    headers: { ...(await learnerHeaders(learner)), "content-type": "application/json" },
+    body: JSON.stringify({
+      levelId,
+      pathId,
+      answers,
+      attemptId,
+      revision,
+      expectedGrade: gradeFor(learner),
+    }),
   })
 }
 
@@ -113,28 +121,27 @@ it("keeps downloaded questions and rewards stable while a new release changes bo
   revised.quiz.questions.find((q) => q.id === "five")!.prompt = "6 × 2 = ___"
   next.paths.find((p) => p.id === "b-mtk")!.levels[0]!.xp = 45
   await publish(env.DB, readCatalog(next))
-  expect(await (await get(orchard, "local-3-a")).json()).toMatchObject({ xp: 45, revision: 2 })
-  expect(await (await get(orchard + "?revision=1", "local-3-a")).json()).toMatchObject({
+  expect(await (await get(orchard, 3)).json()).toMatchObject({ xp: 45, revision: 2 })
+  expect(await (await get(orchard + "?revision=1", 3)).json()).toMatchObject({
     xp: 35,
     revision: 1,
   })
   const old = await submit("b-mtk-1", "b-mtk", citrus, "saved")
   expect(await old.json()).toMatchObject({ earnedXp: 35 })
-  const stale = await submit("b-mtk-1", "b-mtk", citrus, "new", "local-3-a", 2)
+  const stale = await submit("b-mtk-1", "b-mtk", citrus, "new", 3, 2)
   expect(stale.status).toBe(422)
   const fixed = citrus.with(2, { questionId: "five", input: ["12"] })
-  const improved = await submit("b-mtk-1", "b-mtk", fixed, "new", "local-3-a", 2)
+  const improved = await submit("b-mtk-1", "b-mtk", fixed, "new", 3, 2)
   expect(await improved.json()).toMatchObject({ earnedXp: 10, levelXp: 45 })
   const retry = await submit("b-mtk-1", "b-mtk", citrus, "saved")
   expect(await retry.json()).toMatchObject({ earnedXp: 35, levelXp: 35 })
-  expect((await get("/paths/b-mtk/levels/b-mtk-2", "local-3-a")).status).toBe(200)
-  expect((await get("/paths/b-mtk/levels/b-mtk-2", "local-3-b")).status).toBe(409)
+  expect((await get("/paths/b-mtk/levels/b-mtk-2", 3)).status).toBe(200)
+  expect((await get("/paths/b-mtk/levels/b-mtk-2", "sibling")).status).toBe(409)
 })
 
 it.each([1, 2, 3, 4, 5, 6])(
   "downloads and completes every published placement in grade %i",
   async (grade) => {
-    const token = "local-" + grade + "-a"
     const catalog = readCatalog(sample)
     for (const path of catalog.paths.filter((p) => p.grades.includes(grade))) {
       const route = await get("/paths/" + path.id + "?grade=" + grade)
@@ -143,7 +150,7 @@ it.each([1, 2, 3, 4, 5, 6])(
       expect(levels.map((l) => l.id)).toEqual(path.levels.map((l) => l.id))
       for (const [index, stop] of path.levels.entries()) {
         const level = catalog.levels.find((l) => l.id === stop.id)!
-        const response = await get("/paths/" + path.id + "/levels/" + stop.id, token)
+        const response = await get("/paths/" + path.id + "/levels/" + stop.id, grade)
         expect(response.status, stop.id + " download").toBe(200)
         expect(await response.json()).toEqual({
           schemaVersion: 1,
@@ -163,7 +170,7 @@ it.each([1, 2, 3, 4, 5, 6])(
             input = q.mode === "tiles" ? q.answers[0].split("") : [q.answers[0]]
           return { questionId: q.id, input, elapsedMs: seconds ? (i + 1) * 1000 : undefined }
         })
-        const completed = await submit(stop.id, path.id, answers, stop.id, token)
+        const completed = await submit(stop.id, path.id, answers, stop.id, grade)
         expect(completed.status, stop.id + " submission").toBe(200)
         expect(await completed.json()).toMatchObject({
           firstCorrect: count,
@@ -182,14 +189,14 @@ it("accepts both Indonesian and point decimals and rejects a malformed decimal e
     { questionId: "half", input: ["1/2"] },
     { questionId: "equal", input: ["2/8", "1/4"] },
   ]
-  const good = await submit("c-mtk-1", "c-mtk", [first, ...rest], "decimal", "local-5-a")
+  const good = await submit("c-mtk-1", "c-mtk", [first, ...rest], "decimal", 5)
   expect(good.status).toBe(200)
   const malformed = await submit(
     "c-mtk-1",
     "c-mtk",
     [{ ...first, input: ["1.2.3"] }, ...rest, first],
     "broken",
-    "local-5-a",
+    5,
   )
   expect(malformed.status).toBe(422)
 })
@@ -198,7 +205,7 @@ it("accepts distinct counting tokens and rejects answers outside the word bank",
   const count = { questionId: "four", input: ["6", "3", "2", "1"] }
   const choose = { questionId: "six", input: ["6 jeruk"] }
   const bank = { questionId: "three", input: ["3"] }
-  const chosen = await submit("a-mtk-1", "a-mtk", [count, choose, bank], "count", "local-1-a")
+  const chosen = await submit("a-mtk-1", "a-mtk", [count, choose, bank], "count", 1)
   expect(chosen.status).toBe(200)
   for (const input of [
     ["1", "1", "2", "3"],
@@ -209,7 +216,7 @@ it("accepts distinct counting tokens and rejects answers outside the word bank",
       "a-mtk",
       [{ ...count, input }, choose, bank, count],
       "retry",
-      "local-1-a",
+      1,
     )
     expect(bad.status).toBe(422)
   }
@@ -218,7 +225,7 @@ it("accepts distinct counting tokens and rejects answers outside the word bank",
     "a-mtk",
     [count, choose, { ...bank, input: [" 3 "] }],
     "word",
-    "local-1-a",
+    1,
   )
   expect(bad.status).toBe(422)
 })
@@ -232,7 +239,7 @@ it("requires the same letter tiles, including repeats, and counts a corrected or
     "a-bhs",
     [bird, { ...name, input: ["K", "I", "I", "I"] }, drink, name],
     "invalid",
-    "local-1-a",
+    1,
   )
   expect(invalid.status).toBe(422)
   const corrected = await submit(
@@ -240,7 +247,7 @@ it("requires the same letter tiles, including repeats, and counts a corrected or
     "a-bhs",
     [bird, { ...name, input: ["K", "K", "I", "I"] }, drink, name],
     "tiles",
-    "local-1-a",
+    1,
   )
   expect(await corrected.json()).toMatchObject({ firstCorrect: 2, stars: 1 })
 })
@@ -263,13 +270,13 @@ it("uses the published draw order, timer and passing threshold for each revision
         "b-mtk",
         round.toReversed().map((a, i) => ({ ...a, elapsedMs: 1000 * (i + 1) })),
         "out-of-order",
-        "local-3-a",
+        3,
         2,
       )
     ).status,
   ).toBe(422)
   const missed = round.with(0, { questionId: "four", input: ["6 jeruk"], elapsedMs: 30000 })
-  const result = await submit("b-mtk-1", "b-mtk", missed, "threshold", "local-3-a", 2)
+  const result = await submit("b-mtk-1", "b-mtk", missed, "threshold", 3, 2)
   expect(result.status).toBe(200)
   expect(await result.json()).toMatchObject({ firstCorrect: 1, earnedXp: 11 })
   const extra = await submit(
@@ -277,7 +284,7 @@ it("uses the published draw order, timer and passing threshold for each revision
     "b-mtk",
     [...missed, { ...round[0]!, elapsedMs: 90000 }],
     "extra",
-    "local-3-a",
+    3,
     2,
   )
   expect(extra.status).toBe(422)
@@ -289,8 +296,8 @@ it("keeps a retired map available only by its download revision", async () => {
   next.paths = next.paths.filter((path) => path.id !== "b-mtk")
   await publish(env.DB, readCatalog(next))
   expect((await get("/paths/b-mtk?grade=3")).status).toBe(404)
-  expect((await get(orchard, "local-3-a")).status).toBe(404)
-  expect((await get(orchard + "?revision=1", "local-3-a")).status).toBe(200)
+  expect((await get(orchard, 3)).status).toBe(404)
+  expect((await get(orchard + "?revision=1", 3)).status).toBe(200)
   const result = await submit("b-mtk-1", "b-mtk", citrus, "offline")
   expect(await result.json()).toMatchObject({ earnedXp: 35 })
 })
@@ -310,7 +317,7 @@ it("describes map and level downloads without exposing answers and rejects ambig
   })
   expect(JSON.stringify(spec)).not.toContain("8 jeruk")
   for (const revision of ["-1", "1&revision=2", "1.0", "1e0", "01", "", "9007199254740992"]) {
-    expect((await get(orchard + "?revision=" + revision, "local-3-a")).status, revision).toBe(400)
+    expect((await get(orchard + "?revision=" + revision, 3)).status, revision).toBe(400)
   }
 })
 
@@ -321,10 +328,10 @@ it("accepts a published level with a new ID, using its own XP cap and position",
   next.levels.push({ ...original, id: "new-math", title: "Kebun baru" })
   next.paths.find((p) => p.id === "b-mtk")!.levels.unshift({ id: "new-math", xp: 20 })
   await publish(env.DB, readCatalog(next))
-  const level = await get("/paths/b-mtk/levels/new-math", "local-3-a")
+  const level = await get("/paths/b-mtk/levels/new-math", 3)
   expect(await level.json()).toMatchObject({ id: "new-math", xp: 20, revision: 2 })
-  expect((await get(orchard, "local-3-a")).status).toBe(409)
-  const completed = await submit("new-math", "b-mtk", citrus, "earned", "local-3-a", 2)
+  expect((await get(orchard, 3)).status).toBe(409)
+  const completed = await submit("new-math", "b-mtk", citrus, "earned", 3, 2)
   expect(await completed.json()).toMatchObject({ earnedXp: 20 })
-  expect((await get(orchard, "local-3-a")).status).toBe(200)
+  expect((await get(orchard, 3)).status).toBe(200)
 })
