@@ -20,14 +20,20 @@ Setup applies local migrations and seeds revision 1 if nothing is published. On 
 
 To connect a Cloudflare account, run `ALCHEMY_TUI=1 bun run alchemy profile edit --add Cloudflare` in an interactive terminal and choose OAuth. Verify the connection with `bun run alchemy profile list`. The first deployment can also provision Alchemy's shared state infrastructure.
 
-Each stage gets its own R2 bucket. The API hostnames below are planned for the Worker and are not bound to the buckets.
+Run `bun run alchemy state bootstrap` once to create or adopt the account's shared state store. Confirm bootstrap and each deployment separately. Each stage gets one private R2 bucket. No domains are bound by this stack.
 
-| Stage | Deployment command | Planned API hostname |
+| Stage | Deployment command | R2 bucket |
 | --- | --- | --- |
-| `staging` | `bun run deploy:staging` | `zhafir-staging.naufal.work` |
-| `prod` | `bun run deploy:prod` | `zhafir.naufal.work` |
+| `staging` | `bun run deploy:staging` | `zhafir-bucket-staging` |
+| `production` | `bun run deploy:production` | `zhafir-bucket-production` |
 
-Verify staging before deploying the same commit to production. Confirm each deployment separately.
+Verify staging first. Reserve production for an approved release of the same commit.
+
+| Planned hostname | Staging | Production |
+| --- | --- | --- |
+| Web and CMS (`/admin`) | `zhafir-staging.naufal.work` | `zhafir.naufal.work` |
+| API | `api.zhafir-staging.naufal.work` | `api.zhafir.naufal.work` |
+| Public bucket content | `bucket.zhafir-staging.naufal.work` | `bucket.zhafir.naufal.work` |
 
 ## Try a family locally
 

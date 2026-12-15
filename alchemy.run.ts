@@ -9,7 +9,13 @@ export default Alchemy.Stack(
     state: Cloudflare.state(),
   },
   Effect.gen(function* () {
-    const bucket = yield* Cloudflare.R2.Bucket("Bucket");
+    const stage = yield* Alchemy.Stage;
+    if (stage !== "staging" && stage !== "production") {
+      throw new Error("Choose --stage staging or --stage production");
+    }
+    const bucket = yield* Cloudflare.R2.Bucket("Bucket", {
+      name: `zhafir-bucket-${stage}`,
+    });
     return {
       bucketName: bucket.bucketName,
     };
