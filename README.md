@@ -20,6 +20,15 @@ Setup applies local migrations and seeds revision 1 if nothing is published. On 
 
 To connect a Cloudflare account, run `ALCHEMY_TUI=1 bun run alchemy profile edit --add Cloudflare` in an interactive terminal and choose OAuth. Verify the connection with `bun run alchemy profile list`. The first deployment can also provision Alchemy's shared state infrastructure.
 
+Each stage gets its own R2 bucket. The API hostnames below are planned for the Worker and are not bound to the buckets.
+
+| Stage | Deployment command | Planned API hostname |
+| --- | --- | --- |
+| `staging` | `bun run deploy:staging` | `zhafir-staging.naufal.work` |
+| `prod` | `bun run deploy:prod` | `zhafir.naufal.work` |
+
+Verify staging before deploying the same commit to production. Confirm each deployment separately.
+
 ## Try a family locally
 
 Use synthetic profiles on localhost. The D1 ID in `wrangler.jsonc` is a placeholder. The first `bun run dev` creates a random `BETTER_AUTH_SECRET` in the ignored `.dev.vars` file. Keep it with your ignored `.wrangler/` database across restarts. If the file already exists, supply a random secret of at least 32 characters there. Changing it invalidates signed tokens and requires PIN recovery.
