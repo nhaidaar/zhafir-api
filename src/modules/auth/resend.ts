@@ -25,7 +25,7 @@ export function deliverCode(
           "user-agent": "zhafir-api",
         },
         body: JSON.stringify({ from: config.RESEND_FROM, to: [email], subject, text }),
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(8000),
       })
       if (!response.ok) throw new AuthUnavailable()
