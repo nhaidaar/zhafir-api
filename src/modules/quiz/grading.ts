@@ -1,18 +1,5 @@
-import { Schema } from "effect"
-
-import { Id, decimal, integer, type Level } from "./content"
-
-export const Answer = Schema.Struct({
-  questionId: Id,
-  elapsedMs: Schema.optionalKey(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
-      description: "Elapsed play time in milliseconds, required on each timed answer.",
-    }),
-  ),
-  input: Schema.NonEmptyArray(Schema.String.check(Schema.isBetweenLength(1, 128))).check(
-    Schema.isMaxLength(30),
-  ),
-})
+import { decimal, integer, type Level } from "../curriculum/schema"
+import type { Answer } from "./schema"
 
 type Question = (typeof Level.Type)["quiz"]["questions"][number]
 

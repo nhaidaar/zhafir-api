@@ -2,8 +2,10 @@ import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+import { authSecret, resendBindings, resendEnabled } from "./src/config";
 import { catalogSql } from "./scripts/catalog-sql";
-import { readCatalog } from "./src/content";
+import { readCatalog } from "./src/modules/curriculum/service";
 
 export default Alchemy.Stack(
   "Zhafir",
@@ -12,10 +14,9 @@ export default Alchemy.Stack(
     state: Cloudflare.state(),
   },
   Effect.gen(function* () {
-    const stage = yield* Alchemy.Stage;
-    if (stage !== "staging" && stage !== "production") {
-      throw new Error("Choose --stage staging or --stage production");
-    }
+    const stage = Schema.decodeUnknownSync(Schema.Literals(["staging", "production"]))(
+      yield* Alchemy.Stage,
+    );
     const bucket = yield* Cloudflare.R2.Bucket("Bucket", {
       name: `zhafir-bucket-${stage}`,
     });
@@ -33,13 +34,23 @@ export default Alchemy.Stack(
         migrations: "./migrations",
         importFiles: [seed],
       });
+      const enableEmail = (yield* resendEnabled) === "1";
+      const domain = "api.zhafir-staging.naufal.work";
       yield* Cloudflare.Worker("Api", {
         name: "zhafir-api-staging",
-        main: "./src/staging.ts",
+        main: enableEmail ? "./src/index.ts" : "./src/staging.ts",
         compatibility: { date: "2026-12-01", flags: ["nodejs_compat"] },
         workersDev: false,
-        domain: "api.zhafir-staging.naufal.work",
-        env: { DB: db },
+        domain,
+        env: enableEmail
+          ? {
+              DB: db,
+              LOCAL_AUTH: "0",
+              BETTER_AUTH_URL: `https://${domain}`,
+              BETTER_AUTH_SECRET: authSecret,
+              ...resendBindings,
+            }
+          : { DB: db },
       });
     }
     return {

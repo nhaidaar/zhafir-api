@@ -3,8 +3,8 @@ import { env } from "cloudflare:workers"
 import { beforeEach, inject } from "vitest"
 
 import sample from "../content/catalog.json"
-import { readCatalog } from "../src/content"
-import { publish } from "../src/publish"
+import { readCatalog } from "../src/modules/curriculum/service"
+import { publish } from "../src/modules/curriculum/controller"
 
 declare module "vitest" {
   interface ProvidedContext {

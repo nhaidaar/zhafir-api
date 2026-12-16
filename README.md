@@ -2,6 +2,14 @@
 
 A Cloudflare Worker for the Zhafir learning app. Effect handles routing, validation and OpenAPI. Better Auth handles parent email codes and sessions. D1 stores accounts, child profiles, curriculum releases and XP receipts. The repository includes its own [sample catalog](content/catalog.json) and has no dependency on the Flutter workspace.
 
+## API structure
+
+Each HTTP module in [src/modules](src/modules) declares routes in `http.ts`. Controllers use the Effect schemas in `schema.ts` to handle requests and map typed failures from `error.ts` to HTTP responses. Services implement business rules and data files build Drizzle queries. The curriculum importer uses the CLI as its entry point and exposes no public write route.
+
+The [Database service](src/database/service.ts) provides Drizzle Effect D1 and executes atomic batches of compiled statements. Better Auth uses the same D1 binding through its native adapter. Existing migrations remain the source of database constraints and deletion triggers.
+
+[Effect Config](src/config.ts) reads Worker bindings first and falls back to the environment. Local Wrangler loads `.dev.vars` or `.env`. Set `BETTER_AUTH_URL` to override the local base URL. Only the local dev command enables simulated email delivery.
+
 ## Run locally
 
 From the repository root with Node.js 24 and Bun 1.4.2, run
@@ -16,20 +24,22 @@ Setup applies local migrations and seeds revision 1 if nothing is published. On 
 
 ## Cloudflare infrastructure
 
-[The Alchemy stack](alchemy.run.ts) adds the read-only [staging Worker](src/staging.ts) and D1 database only in the staging environment. The production definition still contains only a private R2 bucket. Local development and tests require no Cloudflare login.
+[The Alchemy stack](alchemy.run.ts) defines the Worker and D1 database for staging only. The production definition still contains only a private R2 bucket. Local development and tests require no Cloudflare login.
 
 To connect a Cloudflare account, run `ALCHEMY_TUI=1 bun run alchemy profile edit --add Cloudflare` in an interactive terminal and choose OAuth. Verify the connection with `bun run alchemy profile list`. The first deployment can also provision Alchemy's shared state infrastructure.
 
 Run `bun run alchemy state bootstrap` once to create or adopt the account's shared state store. Confirm bootstrap and each deployment separately. Both buckets stay private.
 
-| Stage | Deployment command | R2 bucket |
-| --- | --- | --- |
-| `staging` | `bun run deploy:staging` | `zhafir-bucket-staging` |
-| `production` | `bun run deploy:production` | `zhafir-bucket-production` |
+The plan and deploy scripts pass the same stage and [environment file](https://alchemy.run/environments/secret-providers) to Alchemy. Only [`.env.example`](.env.example) is tracked. Keep each stage's secrets separate from local Wrangler's `.dev.vars`.
+
+| Stage | File | Preview | Deploy after approval | R2 bucket |
+| --- | --- | --- | --- | --- |
+| Staging | `.env.staging` | `bun run plan:staging` | `bun run deploy:staging` | `zhafir-bucket-staging` |
+| Production | `.env.production` | `bun run plan:production` | `bun run deploy:production` | `zhafir-bucket-production` |
 
 ### Staging API
 
-1. Run `bun run check` and `bun run alchemy plan --stage staging --detailed`. The stack validates `content/catalog.json` and writes a generated SQL import to the ignored `.alchemy/` directory.
+1. On a fresh checkout, copy `.env.example` to `.env.staging` once. Keep `RESEND_ENABLED=0` for read-only staging. Run `bun run check` and `bun run plan:staging`. The stack validates `content/catalog.json` and writes a generated SQL import to the ignored `.alchemy/` directory.
 2. After approval, run `bun run deploy:staging`. Alchemy applies the numbered migrations to `zhafir-db-staging`, imports the catalog and binds the database to `zhafir-api-staging` as `DB`. Alchemy skips unchanged SQL files. Increase the catalog revision for every content change. A repeated primary key fails the import to protect published material.
 3. Check the staging URL after DNS and TLS are ready. Expect a healthy Worker, a Matematika path and two levels on the sample map.
 
@@ -40,7 +50,26 @@ curl -fsS "$api/subjects?grade=3"
 curl -fsS "$api/paths/b-mtk?grade=3"
 ```
 
-Staging exposes only these three GET routes and `/openapi.json`. The full API documented below runs locally. Authentication, profile management, lesson downloads with answers and quiz submissions remain local until email delivery is ready. The Worker uses its custom domain with workers.dev disabled.
+By default, the [staging Worker](src/staging.ts) exposes only these three GET routes and `/openapi.json`. The Worker uses its custom domain with workers.dev disabled.
+
+### Parent email via Resend
+
+Better Auth issues separate five-minute codes for sign-in and parent confirmation. The Worker sends them in Indonesian through [Resend](https://resend.com/docs/send-with-cloudflare-workers). Any valid recipient can request a code. Each mailbox can request three codes per purpose per minute. An HTTP 204 means Resend accepted the message. Check the Resend dashboard for final delivery. A delivery error returns 503 without exposing the code or provider response.
+
+For one live local test, first run the local setup above. Add a sending-only `RESEND_API_KEY` and a `RESEND_FROM` address on a verified domain to the ignored `.dev.vars` file. Start the Worker with `bun run wrangler dev --local --ip 127.0.0.1 --var LOCAL_AUTH:0` and post the intended recipient to `/auth/code`. The normal `bun run dev` command still simulates email.
+
+To enable the **full staging API**, set these values in `.env.staging`. Alchemy binds the three auth and email values as [Worker secrets](https://alchemy.run/cloudflare/security/secrets-env).
+
+| Setting | Value |
+| --- | --- |
+| `RESEND_ENABLED` | Set to `1` for sign-in, family management, downloads and quiz submissions. The default is `0`. |
+| `BETTER_AUTH_SECRET` | Generate once with `openssl rand -hex 32`. Keep it stable across deployments. |
+| `RESEND_API_KEY` | Sending-only key named `zhafir-staging`, restricted to the verified domain `zhafir.naufal.work` |
+| `RESEND_FROM` | `"Zhafir (Staging) <noreply@zhafir.naufal.work>"` |
+
+Review `bun run plan:staging` before requesting deployment approval. The full API plan includes the D1 binding and five auth and email settings.
+
+Production currently defines only R2. When the production API is ready, use the same variable names in `.env.production` with a separate Better Auth secret and a separate `zhafir-production` Resend key. Both keys use the same verified domain. Set the production sender to `"Zhafir <noreply@zhafir.naufal.work>"`.
 
 ### Hostnames
 
@@ -56,7 +85,7 @@ Only the staging API hostname is configured by this change.
 
 Use synthetic profiles on localhost. The D1 ID in `wrangler.jsonc` is a placeholder. The first `bun run dev` creates a random `BETTER_AUTH_SECRET` in the ignored `.dev.vars` file. Keep it with your ignored `.wrangler/` database across restarts. If the file already exists, supply a random secret of at least 32 characters there. Changing it invalidates signed tokens and requires PIN recovery.
 
-Only the local dev command enables simulated delivery. Codes appear in the Worker terminal. No email is sent. Without the local flag and secret, sign-in is unavailable. Keep this setup off public hosts.
+With `bun run dev`, codes appear in the Worker terminal. No email is sent. Keep this setup off public hosts.
 
 In a second terminal, use curl and jq to request a code. The same flow registers a new parent or signs in an existing one.
 
@@ -132,7 +161,7 @@ Keep a copy of each published source. Removing a path hides it from the current 
 | `quiz` | Supply `questions`. Optional settings are `count`, `seconds`, `passPercent`, `shuffle`, `shuffleChoices` and `hints`. The default draw uses the whole bank and requires 100% after corrections. |
 | Artwork | Reuse the app’s bundled SVG keys. Lesson images use `subjects/`, `objects/` or `levels/`. Quiz images use `subjects/` or `objects/`. Omit the extension. The validator checks key format. The mobile build must contain the files. |
 
-Each question needs a unique ID within its bank, a type, prompt, answers, hint and explanation. See the [schema and checks](src/content.ts).
+Each question needs a unique ID within its bank, a type, prompt, answers, hint and explanation. See the [catalog schema](src/modules/curriculum/schema.ts) and [publication rules](src/modules/curriculum/service.ts).
 
 | Type | Additional fields and submitted input |
 | --- | --- |
