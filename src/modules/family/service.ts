@@ -63,6 +63,11 @@ const make = Effect.gen(function* () {
       )
       return { levels }
     }),
+    history: Effect.fn(function* (id: string) {
+      const parentId = (yield* Parent).id
+      if (!(yield* data.find(parentId, id)).length) return yield* new ChildNotFound()
+      return { attempts: yield* data.history(parentId, id) }
+    }),
     create: Effect.fn(function* ({ pin, name, grade, avatar, companion }: typeof NewChild.Type) {
       yield* verifyPin(pin)
       const id = crypto.randomUUID()

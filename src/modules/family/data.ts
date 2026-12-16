@@ -1,6 +1,8 @@
-import { and, eq, inArray, max, sum } from "drizzle-orm"
+import { and, desc, eq, inArray, max, sql, sum } from "drizzle-orm"
 import { Effect } from "effect"
-import { children, families, limits, receipts, users, verification } from "../../database/schema"
+import {
+  children, families, limits, maps, packages, placements, receipts, users, verification,
+} from "../../database/schema"
 import { Database } from "../../database/service"
 import { FamilyUnavailable } from "./error"
 
@@ -76,6 +78,44 @@ export const progress = Effect.fn(function* (parentId: string, id: string) {
     .where(owned(parentId, id))
     .groupBy(grade, pathId, levelId)
     .orderBy(grade, pathId, levelId)
+    .pipe(unavailable)
+})
+
+export const history = Effect.fn(function* (parentId: string, id: string) {
+  const { db } = yield* Database
+  const { grade, revision, pathId, levelId, firstCorrect, total, stars, earnedXp } = receipts
+  return yield* db
+    .select({
+      attemptId: receipts.attemptId,
+      revision,
+      pathId,
+      levelId,
+      grade,
+      subject: sql<string>`json_extract(${maps.details}, '$.subject.name') ||
+        coalesce(' · ' || json_extract(${maps.details}, '$.topic.name'), '')`,
+      level: placements.position,
+      title: sql<string>`json_extract(${packages.content}, '$.title')`,
+      firstCorrect,
+      total,
+      stars,
+      earnedXp,
+    })
+    .from(receipts)
+    .innerJoin(children, eq(children.id, receipts.profileId))
+    .innerJoin(maps, and(eq(maps.grade, grade), eq(maps.revision, revision), eq(maps.pathId, pathId)))
+    .innerJoin(
+      placements,
+      and(
+        eq(placements.grade, grade),
+        eq(placements.revision, revision),
+        eq(placements.pathId, pathId),
+        eq(placements.levelId, levelId),
+      ),
+    )
+    .innerJoin(packages, and(eq(packages.revision, revision), eq(packages.levelId, levelId)))
+    .where(owned(parentId, id))
+    // Offline completions can arrive out of order. Show the last receipt first.
+    .orderBy(desc(sql`receipts.rowid`))
     .pipe(unavailable)
 })
 

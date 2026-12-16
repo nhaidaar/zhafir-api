@@ -1,7 +1,7 @@
 import { reset } from "cloudflare:test"
 import { exports } from "cloudflare:workers"
 import { expect, it } from "vitest"
-import { gradeFor, learnerHeaders, pin, request, type Learner } from "./fixtures"
+import { gradeFor, learnerHeaders, pin, request, signIn, type Learner } from "./fixtures"
 
 const get = (path: string) => exports.default.fetch("https://zhafir.test" + path)
 
@@ -402,6 +402,40 @@ it("keeps a queued grade 3 quiz from awarding grade 4 XP on a shared path", asyn
   expect((await change(4)).status).toBe(204)
   const reused = await submit({ ...saved, expectedGrade: 4 })
   expect(await reused.json()).toEqual({ code: "AttemptIdReused" })
+})
+
+it("returns private quiz history across sessions with one summary per confirmed attempt", async () => {
+  const id = (await learnerHeaders())["x-child-id"]
+  const token = await signIn()
+  const history = (child = id, bearer = token) =>
+    request("/family/children/" + child + "/history", undefined, bearer)
+  expect((await history(id, "invalid")).status).toBe(401)
+  expect(await (await history()).json()).toEqual({ attempts: [] })
+  const late = bike("late", [90000, 91000, 92000])
+  await submit(late)
+  await submit(late)
+  await submit(bike("fast", [1000, 2000, 3000]))
+  const response = await history()
+  expect(response.headers.get("cache-control")).toContain("no-store")
+  const level = {
+    grade: 3,
+    pathId: "b-bhs",
+    levelId: "b-bhs-1",
+    revision: 1,
+    subject: "Bahasa Indonesia",
+    level: 1,
+    title: "Sepeda Raka",
+    total: 3,
+  }
+  expect(await response.json()).toEqual({
+    attempts: [
+      { ...level, attemptId: "fast", firstCorrect: 3, stars: 3, earnedXp: 35 },
+      { ...level, attemptId: "late", firstCorrect: 0, stars: 1, earnedXp: 0 },
+    ],
+  })
+  const sibling = (await learnerHeaders("sibling"))["x-child-id"]
+  expect(await (await history(sibling)).json()).toEqual({ attempts: [] })
+  expect((await history(id, await signIn("other@example.test"))).status).toBe(404)
 })
 
 it("restores completed levels by child and grade even at zero XP and returns only each level's bests", async () => {
