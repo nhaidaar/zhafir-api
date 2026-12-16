@@ -30,14 +30,16 @@ To connect a Cloudflare account, run `ALCHEMY_TUI=1 bun run alchemy profile edit
 
 Run `bun run alchemy state bootstrap` once to create or adopt the account's shared state store. Confirm bootstrap and each deployment separately. Both buckets stay private.
 
-| Stage | Deployment command | R2 bucket |
-| --- | --- | --- |
-| `staging` | `bun run deploy:staging` | `zhafir-bucket-staging` |
-| `production` | `bun run deploy:production` | `zhafir-bucket-production` |
+The plan and deploy scripts pass the same stage and [environment file](https://alchemy.run/environments/secret-providers) to Alchemy. Only [`.env.example`](.env.example) is tracked. Keep each stage's secrets separate from local Wrangler's `.dev.vars`.
+
+| Stage | File | Preview | Deploy after approval | R2 bucket |
+| --- | --- | --- | --- | --- |
+| Staging | `.env.staging` | `bun run plan:staging` | `bun run deploy:staging` | `zhafir-bucket-staging` |
+| Production | `.env.production` | `bun run plan:production` | `bun run deploy:production` | `zhafir-bucket-production` |
 
 ### Staging API
 
-1. Run `bun run check` and `bun run alchemy plan --stage staging --detailed`. The stack validates `content/catalog.json` and writes a generated SQL import to the ignored `.alchemy/` directory.
+1. On a fresh checkout, copy `.env.example` to `.env.staging` once. Keep `RESEND_ENABLED=0` for read-only staging. Run `bun run check` and `bun run plan:staging`. The stack validates `content/catalog.json` and writes a generated SQL import to the ignored `.alchemy/` directory.
 2. After approval, run `bun run deploy:staging`. Alchemy applies the numbered migrations to `zhafir-db-staging`, imports the catalog and binds the database to `zhafir-api-staging` as `DB`. Alchemy skips unchanged SQL files. Increase the catalog revision for every content change. A repeated primary key fails the import to protect published material.
 3. Check the staging URL after DNS and TLS are ready. Expect a healthy Worker, a Matematika path and two levels on the sample map.
 
@@ -56,16 +58,18 @@ Better Auth issues separate five-minute codes for sign-in and parent confirmatio
 
 For one live local test, first run the local setup above. Add a sending-only `RESEND_API_KEY` and a `RESEND_FROM` address on a verified domain to the ignored `.dev.vars` file. Start the Worker with `bun run wrangler dev --local --ip 127.0.0.1 --var LOCAL_AUTH:0` and post the intended recipient to `/auth/code`. The normal `bun run dev` command still simulates email.
 
-To enable the **full staging API**, set these values in the deployment environment or the ignored `.env` file. Alchemy uses [Worker secrets](https://alchemy.run/cloudflare/security/secrets-env) for the three config bindings.
+To enable the **full staging API**, set these values in `.env.staging`. Alchemy binds the three auth and email values as [Worker secrets](https://alchemy.run/cloudflare/security/secrets-env).
 
 | Setting | Value |
 | --- | --- |
-| `STAGING_RESEND` | Set to `1` to enable sign-in, family management, downloads and quiz submissions. Omit for read-only staging. |
-| `RESEND_API_KEY` | Sending-only API key scoped to the verified domain |
-| `RESEND_FROM` | Sender such as `Zhafir <kode@example.com>` using your verified domain |
-| `STAGING_BETTER_AUTH_SECRET` | A separate random secret of at least 32 characters. Keep it stable across deployments. |
+| `RESEND_ENABLED` | Set to `1` for sign-in, family management, downloads and quiz submissions. The default is `0`. |
+| `BETTER_AUTH_SECRET` | Generate once with `openssl rand -hex 32`. Keep it stable across deployments. |
+| `RESEND_API_KEY` | Sending-only key named `zhafir-staging`, restricted to the verified domain `zhafir.naufal.work` |
+| `RESEND_FROM` | `"Zhafir (Staging) <noreply@zhafir.naufal.work>"` |
 
-Review `bun run alchemy plan --stage staging` before requesting deployment approval. The full API plan includes the D1 binding and five auth and email settings. Production stays unchanged.
+Review `bun run plan:staging` before requesting deployment approval. The full API plan includes the D1 binding and five auth and email settings.
+
+Production currently defines only R2. When the production API is ready, use the same variable names in `.env.production` with a separate Better Auth secret and a separate `zhafir-production` Resend key. Both keys use the same verified domain. Set the production sender to `"Zhafir <noreply@zhafir.naufal.work>"`.
 
 ### Hostnames
 

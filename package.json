@@ -7,8 +7,10 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "deploy:staging": "alchemy deploy --stage staging",
-    "deploy:production": "alchemy deploy --stage production",
+    "plan:staging": "alchemy plan --stage staging --env-file .env.staging",
+    "plan:production": "alchemy plan --stage production --env-file .env.production",
+    "deploy:staging": "alchemy deploy --stage staging --env-file .env.staging",
+    "deploy:production": "alchemy deploy --stage production --env-file .env.production",
     "predev": "bun scripts/local-auth.mjs",
     "dev": "wrangler dev --local --ip 127.0.0.1 --var LOCAL_AUTH:1",
     "db:migrate": "wrangler d1 migrations apply DB --local",
