@@ -120,6 +120,7 @@ Returning families can skip setup and pick an existing child. `GET /family` retu
 | Parent action | Authenticated request |
 | --- | --- |
 | Restore a child's progress | `GET /family/children/{childId}/progress` returns `levels` across all grades. Each item has `grade`, `pathId`, `levelId`, `bestXp` and `bestStars`. The row itself means the child completed the level, including at zero XP. Combine scores for the same level with a maximum. No answer history is included. |
+| Read a child's quiz history | `GET /family/children/{childId}/history` returns `attempts` across all grades, most recently received first. Each attempt includes `attemptId`, `grade`, `pathId`, `levelId`, `revision`, `subject`, `level`, `title`, `firstCorrect`, `total`, `stars` and `earnedXp`. Labels come from the original revision. Retries share one entry. Replays remain separate. No questions, answers or digests are returned. |
 | Open parent settings | `POST /family/pin/verify` with `pin`. A 204 confirms this visit. The check shares the PIN attempt limit with edits. |
 | Edit a profile | `PATCH /family/children/{childId}` with `pin` and one or more of `name`, `grade`, `avatar`, `companion`. Grade changes keep the original ID, XP and saved progress for each grade. |
 | Request a fresh code | `POST /auth/confirmation-code` with `{}`. Read the `email-verification` code for the signed-in parent. Each code authorizes one action. |

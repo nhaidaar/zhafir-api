@@ -36,6 +36,14 @@ export const families = HttpApiBuilder.group(
             Effect.catchTags({ ChildNotFound: missing, FamilyUnavailable: gate.FamilyUnavailable }),
           ),
       )
+      .handle("history", ({ params }) =>
+        service
+          .history(params.childId)
+          .pipe(
+            Effect.map(privateResponse),
+            Effect.catchTags({ ChildNotFound: missing, FamilyUnavailable: gate.FamilyUnavailable }),
+          ),
+      )
       .handle("pin", ({ payload }) =>
         service
           .setPin(payload.pin, payload.code)

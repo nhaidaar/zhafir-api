@@ -42,4 +42,18 @@ export const CompletedLevel = Schema.Struct({
   bestXp: Schema.Int,
   bestStars: Schema.Int,
 })
+export const QuizSummary = Schema.Struct({
+  attemptId: Id,
+  pathId: Id,
+  levelId: Id,
+  revision: Schema.Int,
+  grade: Grade,
+  subject: Schema.String,
+  level: Schema.Int,
+  title: Schema.String,
+  firstCorrect: Schema.Int,
+  total: Schema.Int,
+  stars: Schema.Int,
+  earnedXp: Schema.Int,
+})
 export const Confirmation = Schema.Struct({ confirm: Schema.Literal(true), code: Code })

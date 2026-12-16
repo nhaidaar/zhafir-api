@@ -7,7 +7,7 @@ import {
   OpenApi,
 } from "effect/http-api"
 import { FamilyAuth } from "../auth/http"
-import { Pin, NewChild, Changes, Details, CompletedLevel, Confirmation } from "./schema"
+import { Pin, NewChild, Changes, Details, CompletedLevel, QuizSummary, Confirmation } from "./schema"
 import { Id } from "../curriculum/schema"
 import { RateLimited, Code } from "../auth/schema"
 
@@ -26,6 +26,13 @@ export const family = HttpApiGroup.make("family")
       }),
       error: [HttpApiError.NotFound, HttpApiError.ServiceUnavailable],
     }).annotate(OpenApi.Summary, "Restore all completed levels, including zero-XP completions"),
+    HttpApiEndpoint.get("history", "/family/children/:childId/history", {
+      params: { childId: Id },
+      success: HttpApiSchema.WithHeaders(Schema.Struct({ attempts: Schema.Array(QuizSummary) }), {
+        "cache-control": Schema.String,
+      }),
+      error: [HttpApiError.NotFound, HttpApiError.ServiceUnavailable],
+    }).annotate(OpenApi.Summary, "List confirmed quiz results for one child across all grades"),
     HttpApiEndpoint.post("pin", "/family/pin", {
       payload: Schema.Struct({ pin: Pin, code: Schema.optionalKey(Code) }),
       success: HttpApiSchema.NoContent,

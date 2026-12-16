@@ -50,6 +50,10 @@ One playthrough of a quiz, including corrections and any untimed continuation. R
 
 Finishing the required questions and reaching the level’s passing threshold, including corrections. A child can finish a timed level with zero XP.
 
+**Quiz history (riwayat kuis)**
+
+The scores, stars and XP gains for a child’s completed attempts across devices. The original questions and answers are available for review on the device used for the attempt.
+
 **XP**
 
 A regular completion earns the level cap. Timed XP is the cap multiplied by the fraction of questions answered correctly on the first try before timeout, rounded down. Only an improved replay earns the difference.
