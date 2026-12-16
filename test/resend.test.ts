@@ -32,7 +32,9 @@ it("sends separate sign-in and confirmation emails without logging the codes", a
   const messages: { subject: string; text: string; from: string; to: string[] }[] = []
   using mail = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     expect(url).toBe("https://api.resend.com/emails")
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-only")
+    const request = new Request(url, init)
+    expect(request.redirect).toBe("manual")
+    expect(request.headers.get("authorization")).toBe("Bearer test-only")
     messages.push(JSON.parse(String(init?.body)))
     return Response.json({ id: crypto.randomUUID() })
   })
@@ -90,12 +92,13 @@ it.each(["RESEND_API_KEY", "RESEND_FROM", "BETTER_AUTH_SECRET"])(
   },
 )
 
-it.each(["rejected", "invalid", "timeout"])(
+it.each(["rejected", "redirect", "invalid", "timeout"])(
   "keeps %s delivery failures private",
   async (failure) => {
     using log = vi.spyOn(console, "info").mockImplementation(() => {})
     using mail = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
       if (failure === "timeout") throw new Error("provider details")
+      if (failure === "redirect") return Response.redirect("https://other.example.test", 307)
       return Response.json(
         { message: "provider details" },
         { status: failure === "rejected" ? 403 : 200 },
