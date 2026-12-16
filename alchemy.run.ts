@@ -3,6 +3,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
+import { resendBindings, stagingAuthSecret, stagingResend } from "./src/config";
 import { catalogSql } from "./scripts/catalog-sql";
 import { readCatalog } from "./src/modules/curriculum/service";
 
@@ -33,13 +34,23 @@ export default Alchemy.Stack(
         migrations: "./migrations",
         importFiles: [seed],
       });
+      const enableEmail = (yield* stagingResend) === "1";
+      const domain = "api.zhafir-staging.naufal.work";
       yield* Cloudflare.Worker("Api", {
         name: "zhafir-api-staging",
-        main: "./src/staging.ts",
+        main: enableEmail ? "./src/index.ts" : "./src/staging.ts",
         compatibility: { date: "2026-12-01", flags: ["nodejs_compat"] },
         workersDev: false,
-        domain: "api.zhafir-staging.naufal.work",
-        env: { DB: db },
+        domain,
+        env: enableEmail
+          ? {
+              DB: db,
+              LOCAL_AUTH: "0",
+              BETTER_AUTH_URL: `https://${domain}`,
+              BETTER_AUTH_SECRET: stagingAuthSecret,
+              ...resendBindings,
+            }
+          : { DB: db },
       });
     }
     return {

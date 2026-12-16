@@ -24,7 +24,7 @@ Setup applies local migrations and seeds revision 1 if nothing is published. On 
 
 ## Cloudflare infrastructure
 
-[The Alchemy stack](alchemy.run.ts) adds the read-only [staging Worker](src/staging.ts) and D1 database only in the staging environment. The production definition still contains only a private R2 bucket. Local development and tests require no Cloudflare login.
+[The Alchemy stack](alchemy.run.ts) defines the Worker and D1 database for staging only. The production definition still contains only a private R2 bucket. Local development and tests require no Cloudflare login.
 
 To connect a Cloudflare account, run `ALCHEMY_TUI=1 bun run alchemy profile edit --add Cloudflare` in an interactive terminal and choose OAuth. Verify the connection with `bun run alchemy profile list`. The first deployment can also provision Alchemy's shared state infrastructure.
 
@@ -48,7 +48,24 @@ curl -fsS "$api/subjects?grade=3"
 curl -fsS "$api/paths/b-mtk?grade=3"
 ```
 
-Staging exposes only these three GET routes and `/openapi.json`. The full API documented below runs locally. Authentication, profile management, lesson downloads with answers and quiz submissions remain local until email delivery is ready. The Worker uses its custom domain with workers.dev disabled.
+By default, the [staging Worker](src/staging.ts) exposes only these three GET routes and `/openapi.json`. The Worker uses its custom domain with workers.dev disabled.
+
+### Parent email via Resend
+
+Better Auth issues separate five-minute codes for sign-in and parent confirmation. The Worker sends them in Indonesian through [Resend](https://resend.com/docs/send-with-cloudflare-workers). Any valid recipient can request a code. Each mailbox can request three codes per purpose per minute. An HTTP 204 means Resend accepted the message. Check the Resend dashboard for final delivery. A delivery error returns 503 without exposing the code or provider response.
+
+For one live local test, first run the local setup above. Add a sending-only `RESEND_API_KEY` and a `RESEND_FROM` address on a verified domain to the ignored `.dev.vars` file. Start the Worker with `bun run wrangler dev --local --ip 127.0.0.1 --var LOCAL_AUTH:0` and post the intended recipient to `/auth/code`. The normal `bun run dev` command still simulates email.
+
+To enable the **full staging API**, set these values in the deployment environment or the ignored `.env` file. Alchemy uses [Worker secrets](https://alchemy.run/cloudflare/security/secrets-env) for the three config bindings.
+
+| Setting | Value |
+| --- | --- |
+| `STAGING_RESEND` | Set to `1` to enable sign-in, family management, downloads and quiz submissions. Omit for read-only staging. |
+| `RESEND_API_KEY` | Sending-only API key scoped to the verified domain |
+| `RESEND_FROM` | Sender such as `Zhafir <kode@example.com>` using your verified domain |
+| `STAGING_BETTER_AUTH_SECRET` | A separate random secret of at least 32 characters. Keep it stable across deployments. |
+
+Review `bun run alchemy plan --stage staging` before requesting deployment approval. The full API plan includes the D1 binding and five auth and email settings. Production stays unchanged.
 
 ### Hostnames
 
@@ -64,7 +81,7 @@ Only the staging API hostname is configured by this change.
 
 Use synthetic profiles on localhost. The D1 ID in `wrangler.jsonc` is a placeholder. The first `bun run dev` creates a random `BETTER_AUTH_SECRET` in the ignored `.dev.vars` file. Keep it with your ignored `.wrangler/` database across restarts. If the file already exists, supply a random secret of at least 32 characters there. Changing it invalidates signed tokens and requires PIN recovery.
 
-Only the local dev command enables simulated delivery. Codes appear in the Worker terminal. No email is sent. Without the local flag and secret, sign-in is unavailable. Keep this setup off public hosts.
+With `bun run dev`, codes appear in the Worker terminal. No email is sent. Keep this setup off public hosts.
 
 In a second terminal, use curl and jq to request a code. The same flow registers a new parent or signs in an existing one.
 

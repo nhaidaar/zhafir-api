@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto"
 import { isAPIError } from "better-auth/api"
 import { Context, Effect, Layer, Redacted } from "effect"
-import { authConfig } from "../../config"
+import { deliverCode } from "./resend"
+import { authConfig, resendConfig } from "../../config"
 import { Database } from "../../database/service"
 import { consume, createAuth } from "./data"
 import {
@@ -30,11 +31,18 @@ const make = Effect.gen(function* () {
   const config = yield* Effect.option(authConfig)
   const credentials = yield* Effect.cached(
     Effect.gen(function* () {
-      if (config._tag === "None" || !config.value.local) return yield* new AuthUnavailable()
+      if (config._tag === "None") return yield* new AuthUnavailable()
+      const { local, baseURL } = config.value
+      const mail = local
+        ? undefined
+        : yield* resendConfig.pipe(Effect.mapError(() => new AuthUnavailable()))
+      if (mail && (!mail.RESEND_FROM.trim() || !Redacted.value(mail.RESEND_API_KEY).trim())) {
+        return yield* new AuthUnavailable()
+      }
       const secret = Redacted.value(config.value.secret)
       if (secret.length < 32) return yield* new AuthUnavailable()
       const digest = (input: string) => createHmac("sha256", secret).update(input).digest("hex")
-      return { digest, api: createAuth(binding, secret, config.value.baseURL, digest) }
+      return { digest, mail, api: createAuth(binding, secret, baseURL, digest, local) }
     }),
   )
   function call<A, E>(run: (api: ReturnType<typeof createAuth>) => Promise<A>, rejected: E) {
@@ -70,8 +78,19 @@ const make = Effect.gen(function* () {
     limit,
     digest: Effect.map(credentials, (c) => c.digest),
     send: Effect.fn(function* (email: string, type: "sign-in" | "email-verification") {
-      yield* limit(type + ":" + email.toLowerCase(), 3, 60)
-      yield* call((api) => api.sendVerificationOTP({ body: { email, type } }), new InvalidEmail())
+      const { mail } = yield* credentials
+      const address = email.toLowerCase()
+      yield* limit(type + ":" + address, 3, 60)
+      if (!mail) {
+        yield* call((api) => api.sendVerificationOTP({ body: { email, type } }), new InvalidEmail())
+        return
+      }
+      // Better Auth catches delivery callback failures. Await Resend here so failures return 503.
+      const otp = yield* call(
+        (api) => api.createVerificationOTP({ body: { email: address, type } }),
+        new InvalidEmail(),
+      )
+      yield* deliverCode(mail, address, type, otp)
     }),
     signIn: Effect.fn(function* (email: string, code: string) {
       const { headers } = yield* call(

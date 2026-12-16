@@ -12,6 +12,7 @@ export function createAuth(
   secret: string,
   baseURL: string,
   digest: (input: string) => string,
+  local: boolean,
 ) {
   return betterAuth({
     database: binding,
@@ -25,6 +26,7 @@ export function createAuth(
         expiresIn: 300,
         allowedAttempts: 3,
         async sendVerificationOTP({ email, type, otp }) {
+          if (!local) throw new AuthUnavailable()
           console.info("[local email]", email, type, otp)
         },
       }),
