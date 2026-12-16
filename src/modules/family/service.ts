@@ -1,15 +1,27 @@
 import { pbkdf2Sync, timingSafeEqual } from "node:crypto"
+import { pbkdf2 } from "@noble/hashes/pbkdf2.js"
+import { sha256 } from "@noble/hashes/sha2.js"
 import { Context, Effect, Layer } from "effect"
 import { AuthService, Parent } from "../auth/service"
 import * as data from "./data"
-import { ChildNotFound, PinRejected } from "./error"
+import { ChildNotFound, FamilyUnavailable, PinRejected } from "./error"
 import type { Changes, NewChild } from "./schema"
 
 const make = Effect.gen(function* () {
   const auth = yield* AuthService
   const hashPin = Effect.fn(function* (id: string, pin: string) {
     const digest = yield* auth.digest
-    return pbkdf2Sync(digest("pin:" + pin), id, 600_000, 32, "sha256")
+    const password = digest("pin:" + pin)
+    const iterations = 600_000
+    // Hosted Workers can cap native PBKDF2. Keep existing PIN hashes compatible.
+    return yield* Effect.try(() => pbkdf2Sync(password, id, iterations, 32, "sha256")).pipe(
+      Effect.catch(() =>
+        Effect.try({
+          try: () => Buffer.from(pbkdf2(sha256, password, id, { c: iterations, dkLen: 32 })),
+          catch: () => new FamilyUnavailable(),
+        }),
+      ),
+    )
   })
   const verifyPin = Effect.fn(function* (pin: string) {
     const { id } = yield* Parent
