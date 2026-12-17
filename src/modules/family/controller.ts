@@ -36,6 +36,22 @@ export const families = HttpApiBuilder.group(
             Effect.catchTags({ ChildNotFound: missing, FamilyUnavailable: gate.FamilyUnavailable }),
           ),
       )
+      .handle("rewards", ({ params }) =>
+        service.rewards(params.childId).pipe(
+          Effect.map(privateResponse),
+          Effect.catchTags({ ChildNotFound: missing, FamilyUnavailable: gate.FamilyUnavailable }),
+        ),
+      )
+      .handle("purchase", ({ params, payload }) =>
+        service.purchase(params.childId, payload).pipe(
+          Effect.map(privateResponse),
+          Effect.catchTags({
+            ChildNotFound: missing,
+            FamilyUnavailable: gate.FamilyUnavailable,
+            PurchaseConflict: () => Effect.fail(new HttpApiError.Conflict()),
+          }),
+        ),
+      )
       .handle("history", ({ params }) =>
         service
           .history(params.childId)

@@ -25,8 +25,8 @@ it("serves ordered map previews without lesson answers", async () => {
     subject: { id: "mtk", name: "Matematika", art: "sempoa" },
     topic: null,
     levels: [
-      { id: "b-mtk-1", title: "Kebun jeruk", art: "kebun-jeruk", position: 1, xp: 35 },
-      { id: "b-mtk-2", title: "Berbagi rata", art: "berbagi-rata", position: 2, xp: 15 },
+      { id: "b-mtk-1", title: "Kebun jeruk", art: "kebun-jeruk", position: 1, xp: 35, coins: 10 },
+      { id: "b-mtk-2", title: "Berbagi rata", art: "berbagi-rata", position: 2, xp: 15, coins: 10 },
     ],
   })
 })
@@ -44,7 +44,7 @@ it("updates the subject catalog and path in the same publication", async () => {
   const next = structuredClone(sample)
   next.revision = 2
   next.subjects[0]!.name = "Matematika baru"
-  next.paths.find((p) => p.id === "b-mtk")!.levels.push({ id: "4-mtk-3", xp: 45 })
+  next.paths.find((p) => p.id === "b-mtk")!.levels.push({ id: "4-mtk-3", xp: 45, coins: 0 })
   await publish(env.DB, readCatalog(next))
   const subjects = await (await get("/subjects?grade=3")).json<{ subjects: unknown[] }>()
   expect(subjects.subjects[0]).toMatchObject({
@@ -55,7 +55,7 @@ it("updates the subject catalog and path in the same publication", async () => {
     await get("/paths/b-mtk?grade=3")
   ).json<{ revision: number; levels: unknown[] }>()
   expect(map.revision).toBe(2)
-  expect(map.levels[2]).toMatchObject({ id: "4-mtk-3", xp: 45 })
+  expect(map.levels[2]).toMatchObject({ id: "4-mtk-3", xp: 45, coins: 0 })
 })
 
 const orchard = "/paths/b-mtk/levels/b-mtk-1"
@@ -71,6 +71,7 @@ it("downloads the exact lesson, practice, offline feedback and placement", async
     pathId: "b-mtk",
     position: 1,
     xp: 35,
+    coins: 10,
     ...level,
   })
 })
@@ -119,7 +120,7 @@ it("keeps downloaded questions and rewards stable while a new release changes bo
   const revised = next.levels.find((l) => l.id === "b-mtk-1")!
   revised.quiz.questions.find((q) => q.id === "five")!.answers = ["12"]
   revised.quiz.questions.find((q) => q.id === "five")!.prompt = "6 × 2 = ___"
-  next.paths.find((p) => p.id === "b-mtk")!.levels[0]!.xp = 45
+  Object.assign(next.paths.find((p) => p.id === "b-mtk")!.levels[0]!, { xp: 45, coins: 70 })
   await publish(env.DB, readCatalog(next))
   expect(await (await get(orchard, 3)).json()).toMatchObject({ xp: 45, revision: 2 })
   expect(await (await get(orchard + "?revision=1", 3)).json()).toMatchObject({
@@ -136,7 +137,14 @@ it("keeps downloaded questions and rewards stable while a new release changes bo
   const retry = await submit("b-mtk-1", "b-mtk", citrus, "saved")
   expect(await retry.json()).toMatchObject({ earnedXp: 35, levelXp: 35 })
   expect((await get("/paths/b-mtk/levels/b-mtk-2", 3)).status).toBe(200)
+  const rewards = async (learner: Learner) => {
+    const headers = await learnerHeaders(learner)
+    return (await get("/family/children/" + headers["x-child-id"] + "/rewards", learner)).json()
+  }
+  expect(await rewards(3)).toMatchObject({ balance: 10, days: [] })
   expect((await get("/paths/b-mtk/levels/b-mtk-2", "sibling")).status).toBe(409)
+  await submit("b-mtk-1", "b-mtk", fixed, "new", "sibling", 2)
+  expect(await rewards("sibling")).toMatchObject({ balance: 70 })
 })
 
 it.each([1, 2, 3, 4, 5, 6])(
@@ -159,6 +167,7 @@ it.each([1, 2, 3, 4, 5, 6])(
           pathId: path.id,
           position: index + 1,
           xp: stop.xp,
+          coins: stop.coins,
           ...level,
         })
         const { questions, count = questions.length, seconds } = level.quiz
@@ -326,10 +335,10 @@ it("accepts a published level with a new ID, using its own XP cap and position",
   next.revision = 2
   const original = next.levels.find((l) => l.id === "b-mtk-1")!
   next.levels.push({ ...original, id: "new-math", title: "Kebun baru" })
-  next.paths.find((p) => p.id === "b-mtk")!.levels.unshift({ id: "new-math", xp: 20 })
+  next.paths.find((p) => p.id === "b-mtk")!.levels.unshift({ id: "new-math", xp: 20, coins: 7 })
   await publish(env.DB, readCatalog(next))
   const level = await get("/paths/b-mtk/levels/new-math", 3)
-  expect(await level.json()).toMatchObject({ id: "new-math", xp: 20, revision: 2 })
+  expect(await level.json()).toMatchObject({ id: "new-math", xp: 20, coins: 7, revision: 2 })
   expect((await get(orchard, 3)).status).toBe(409)
   const completed = await submit("new-math", "b-mtk", citrus, "earned", 3, 2)
   expect(await completed.json()).toMatchObject({ earnedXp: 20 })

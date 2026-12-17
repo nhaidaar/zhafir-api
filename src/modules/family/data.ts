@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, max, sql, sum } from "drizzle-orm"
 import { Effect } from "effect"
 import {
-  children, families, limits, maps, packages, placements, receipts, users, verification,
+  children, families, limits, maps, packages, placements, purchases, receipts, users, verification,
 } from "../../database/schema"
 import { Database } from "../../database/service"
 import { FamilyUnavailable } from "./error"
@@ -170,4 +170,34 @@ export const deleteAccount = Effect.fn(function* (id: string, email: string, key
     db.delete(limits).where(inArray(limits.key, keys)),
     db.delete(users).where(eq(users.id, id)),
   ]).pipe(unavailable)
+})
+
+const balance = sql<number>`coalesce((select sum(earned_coins) from receipts
+  where profile_id = ${children.id}), 0) - coalesce((select sum(price) from purchases
+  where child_id = ${children.id}), 0)`
+
+export const rewards = Effect.fn(function* (parentId: string, id: string) {
+  const { db } = yield* Database
+  const [row] = yield* db.select({
+    balance,
+    owned: sql<string>`(select json_group_array(item order by item)
+      from purchases where child_id = ${children.id})`.mapWith((value): string[] => JSON.parse(value)),
+    days: sql<string>`(select json_group_array(distinct completed_day order by completed_day)
+      from receipts where profile_id = ${children.id} and completed_day is not null)`.mapWith((value): number[] => JSON.parse(value)),
+  }).from(children).where(owned(parentId, id)).pipe(unavailable)
+  return row
+})
+
+// Check funds and spend in one statement. The primary key makes retries free.
+export const purchase = Effect.fn(function* (parentId: string, id: string, item: string, price: number) {
+  const { db } = yield* Database
+  const sale = db
+    .select({
+      childId: children.id,
+      item: sql`${item}`.as("item"),
+      price: sql`${price}`.as("price"),
+    })
+    .from(children)
+    .where(and(owned(parentId, id), sql`${balance} >= ${price}`))
+  yield* db.insert(purchases).select(sale).onConflictDoNothing().pipe(unavailable)
 })

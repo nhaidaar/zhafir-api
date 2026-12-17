@@ -292,6 +292,8 @@ it("withdraws consent for one child across grades, keeping sibling progress and 
   expect((await play(token, a)).status).toBe(200)
   expect((await play(token, b)).status).toBe(200)
   expect((await edit(token, a, { grade: 4 })).status).toBe(204)
+  const base = "/family/children/" + a
+  expect((await request(base + "/purchases", { item: "bow", price: 10 }, token)).status).toBe(200)
   const outsider = await parent("second@example.test")
   const otherCode = await confirmationCode(outsider, "second@example.test")
   expect((await withdraw(outsider, a, otherCode)).status).toBe(404)
@@ -299,6 +301,7 @@ it("withdraws consent for one child across grades, keeping sibling progress and 
   const code = await confirmationCode(token)
   expect((await withdraw(token, a, code, false)).status).toBe(400)
   expect((await withdraw(token, a, code)).status).toBe(204)
+  expect((await request(base + "/rewards", undefined, token)).status).toBe(404)
   expect((await play(token, a)).status).toBe(404)
   expect((await edit(token, a, { grade: 3 })).status).toBe(404)
   expect((await withdraw(token, b, code)).status).toBe(403)

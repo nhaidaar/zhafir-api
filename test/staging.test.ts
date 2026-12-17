@@ -34,7 +34,6 @@ it("exposes only health and grade-specific catalog reads on staging", async () =
 
 it("imports all staging packages without changing an earlier publication", async () => {
   const draft = structuredClone(sample)
-  draft.revision++
   draft.levels[0]!.title = "Rubi's quiz? '); --"
   const catalog = readCatalog(draft)
   const sql = await catalogSql(catalog)

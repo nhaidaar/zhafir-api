@@ -1,6 +1,6 @@
-import { reset } from "cloudflare:test"
-import { exports } from "cloudflare:workers"
-import { expect, it } from "vitest"
+import { applyD1Migrations, reset } from "cloudflare:test"
+import { env, exports } from "cloudflare:workers"
+import { expect, inject, it } from "vitest"
 import { gradeFor, learnerHeaders, pin, request, signIn, type Learner } from "./fixtures"
 
 const get = (path: string) => exports.default.fetch("https://zhafir.test" + path)
@@ -263,6 +263,65 @@ it("awards 23 of 35 XP for two answers before 90 seconds, then only the improvem
   expect((await submit(bike("ride-1", [1000, 2000, 3000]))).status).toBe(409)
 })
 
+it("upgrades existing receipts once per level without inventing streak days", async () => {
+  await reset()
+  const migrations = inject("migrations")
+  await applyD1Migrations(env.DB, migrations.slice(0, 6))
+  const headers = await learnerHeaders()
+  const id = headers["x-child-id"]
+  const token = headers.authorization.slice(7)
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO publications (revision,digest) VALUES (1,'legacy')"),
+    env.DB.prepare("INSERT INTO maps VALUES (1,3,'math',1,'{}')"),
+    env.DB.prepare("INSERT INTO lesson_packages VALUES (1,'one','{}')"),
+    env.DB.prepare("INSERT INTO placements VALUES (1,3,'math','one',1,35)"),
+    ...["first", "replay"].map(attempt =>
+      env.DB.prepare("INSERT INTO receipts VALUES (?, ?, 3,'math','one',1,zeroblob(32),0,3,1,0,0)")
+        .bind(id, attempt)),
+  ])
+  await applyD1Migrations(env.DB, migrations)
+  const result = await request("/family/children/" + id + "/rewards", undefined, token)
+  expect(await result.json()).toMatchObject({ balance: 10, days: [], owned: [] })
+})
+
+it("credits zero-XP completions once and keeps original offline days on retries", async () => {
+  const headers = await learnerHeaders()
+  const path = "/family/children/" + headers["x-child-id"] + "/rewards"
+  const token = headers.authorization.slice(7)
+  const late = { ...bike("late", [90000, 91000, 92000]), completedDay: 20001 }
+  await Promise.all([submit(late), submit(late), submit({ ...late, attemptId: "race" })])
+  await submit({ ...late, attemptId: "yesterday", completedDay: 20000 })
+  await submit({ ...late, attemptId: "future", completedDay: 99999 })
+  await submit(oranges)
+  const result = await request(path, undefined, token)
+  expect(result.status).toBe(200)
+  expect(await result.json()).toMatchObject({ balance: 20, days: [20000, 20001] })
+  expect((await submit({ ...late, completedDay: 20002 })).status).toBe(409)
+  expect((await request(path, undefined, await signIn("other@example.test"))).status).toBe(404)
+})
+
+it("charges only once across devices and cannot spend the same coins twice", async () => {
+  await submit(oranges)
+  await submit(bike("late", [90000, 91000, 92000]))
+  const headers = await learnerHeaders()
+  const base = "/family/children/" + headers["x-child-id"]
+  const first = headers.authorization.slice(7)
+  const second = await signIn()
+  const buy = (item: string, price: number, token: string) =>
+    request(base + "/purchases", { item, price }, token)
+  expect((await buy("crown", 1, first)).status).toBe(409)
+  const results = await Promise.all([buy("bow", 10, first), buy("hat", 20, second)])
+  expect(results.map(r => r.status).sort()).toEqual([200, 409])
+  const bow = results[0]!.status === 200
+  const retry = await buy(bow ? "bow" : "hat", bow ? 10 : 20, second)
+  const expected = { balance: bow ? 10 : 0, owned: [bow ? "bow" : "hat"] }
+  expect(await retry.json()).toMatchObject(expected)
+  expect(await (await request(base + "/rewards", undefined, first)).json()).toMatchObject(expected)
+  const sibling = (await learnerHeaders("sibling"))["x-child-id"]
+  expect(await (await request("/family/children/" + sibling + "/rewards", undefined, first)).json())
+    .toMatchObject({ balance: 0, owned: [] })
+})
+
 it("allows a timed level to finish after expiry with zero XP", async () => {
   const finished = await submit(bike("late", [90000, 91000, 92000]))
   expect(finished.status).toBe(200)
@@ -462,6 +521,8 @@ it("restores completed levels by child and grade even at zero XP and returns onl
   const edit = await request("/family/children/" + id, { pin, grade: 4 }, token, "PATCH")
   expect(edit.status).toBe(204)
   await submit({ ...bike("fourth", [1000, 90000, 90000]), expectedGrade: 4 })
+  const rewards = await request("/family/children/" + id + "/rewards", undefined, token)
+  expect(await rewards.json()).toMatchObject({ balance: 20 })
   expect(await (await progress()).json()).toEqual({
     levels: [
       { ...path, bestXp: 35, bestStars: 3 },

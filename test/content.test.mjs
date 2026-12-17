@@ -9,7 +9,7 @@ test("checks the standalone curriculum before publishing", () => {
   const output = execFileSync("bun", ["run", "--silent", "content:check"], { encoding: "utf8" })
   assert.deepEqual(JSON.parse(output), {
     status: "valid",
-    revision: 1,
+    revision: 2,
     paths: 26,
     placements: 59,
     levels: 33,
@@ -36,6 +36,7 @@ test("names a missing lesson before a broken map can be published", (t) => {
 })
 
 for (const [label, change, detail] of [
+  ["negative coins", (c) => (c.paths[0].levels[0].coins = -1), /coins/],
   ["a repeated lesson ID", (c) => c.levels.push(c.levels[0]), /repeats a-mtk-1/],
   ["duplicate grade paths", (c) => c.paths[0].grades.push(1), /repeats 1\/a-mtk/],
   ["a phase mismatch", (c) => c.paths[0].grades.push(3), /wrong phase/],
@@ -124,13 +125,13 @@ test("publishes locally once and protects that revision from a different documen
   edited.levels[0].title = "Jeruk"
   const conflict = publish(edited)
   assert.equal(conflict.status, 1)
-  assert.match(conflict.stderr, /revision 1/i)
-  edited.revision = 2
+  assert.match(conflict.stderr, /revision 2/i)
+  edited.revision = 3
   assert.equal(JSON.parse(publish(edited).stdout).status, "published")
   assert.equal(publish(sample).status, 1)
   const seed = publish(sample, "seed")
   assert.equal(seed.status, 0, seed.stderr)
   assert.equal(JSON.parse(seed.stdout).status, "unchanged")
-  assert.equal(JSON.parse(seed.stdout).revision, 2)
+  assert.equal(JSON.parse(seed.stdout).revision, 3)
   assert.equal(JSON.parse(publish(edited).stdout).status, "unchanged")
 })

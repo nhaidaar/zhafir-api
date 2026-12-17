@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Id, Positive, Subject as SubjectDetails, Topic } from "../curriculum/schema"
+import { Coins, Id, Positive, Subject as SubjectDetails, Topic } from "../curriculum/schema"
 
 export const gradeQuery = { grade: Schema.Literals(["1", "2", "3", "4", "5", "6"]) }
 export const Metadata = Schema.Struct({
@@ -15,6 +15,7 @@ export const Stop = Schema.Struct({
   title: Schema.String,
   art: Schema.String,
   xp: Positive,
+  coins: Coins,
 })
 
 export const Path = Schema.Struct({

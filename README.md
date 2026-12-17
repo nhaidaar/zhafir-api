@@ -20,7 +20,7 @@ bun run db:setup
 bun run dev
 ```
 
-Setup applies local migrations and seeds revision 1 if nothing is published. On an upgrade from the three-quiz preview, run setup before editing content. It brings previous receipts into the new ledger. Repeating setup preserves the current publication and progress.
+Setup applies local migrations and seeds revision 2 if nothing is published. For an existing revision 1 installation, run `bun run content:publish content/catalog.json` after setup to publish revision 2 locally. On an upgrade from the three-quiz preview, run setup before editing content. It brings previous receipts into the new ledger. Repeating setup preserves the current publication and progress.
 
 ## Cloudflare infrastructure
 
@@ -121,6 +121,8 @@ Returning families can skip setup and pick an existing child. `GET /family` retu
 | --- | --- |
 | Restore a child's progress | `GET /family/children/{childId}/progress` returns `levels` across all grades. Each item has `grade`, `pathId`, `levelId`, `bestXp` and `bestStars`. The row itself means the child completed the level, including at zero XP. Combine scores for the same level with a maximum. No answer history is included. |
 | Read a child's quiz history | `GET /family/children/{childId}/history` returns `attempts` across all grades, most recently received first. Each attempt includes `attemptId`, `grade`, `pathId`, `levelId`, `revision`, `subject`, `level`, `title`, `firstCorrect`, `total`, `stars` and `earnedXp`. Labels come from the original revision. Retries share one entry. Replays remain separate. No questions, answers or digests are returned. |
+| Restore rewards | `GET /family/children/{childId}/rewards` returns the confirmed coin `balance`, distinct WIB `days`, `owned` items and current `prices` for that child across grades. |
+| Buy an accessory | `POST /family/children/{childId}/purchases` with `{"item":"bow","price":10}` returns the updated rewards. The child confirms the displayed price. The Worker sets prices for bow (10), hat (20) and crown (30). A changed price or insufficient funds returns 409. Retrying an owned item returns success with no extra charge. |
 | Open parent settings | `POST /family/pin/verify` with `pin`. A 204 confirms this visit. The check shares the PIN attempt limit with edits. |
 | Edit a profile | `PATCH /family/children/{childId}` with `pin` and one or more of `name`, `grade`, `avatar`, `companion`. Grade changes keep the original ID, XP and saved progress for each grade. |
 | Request a fresh code | `POST /auth/confirmation-code` with `{}`. Read the `email-verification` code for the signed-in parent. Each code authorizes one action. |
@@ -135,11 +137,11 @@ The previous fixed demo tokens no longer work. Legacy demo receipts stay in D1 w
 
 ## Add or edit a lesson
 
-Start from a **complete catalog**. Revision 1 contains 33 reusable levels, 83 questions, and 59 placements across 26 grade maps. The examples follow the app's lesson data. The nine-level grade 4 math objective is a summary of the exercises. These samples need curriculum review before classroom use.
+Start from a **complete catalog**. Revision 2 contains 33 reusable levels, 83 questions, and 59 placements across 26 grade maps. The examples follow the app's lesson data. The nine-level grade 4 math objective is a summary of the exercises. These samples need curriculum review before classroom use.
 
 1. Copy [content/catalog.json](content/catalog.json) to `content/draft.json`. For subsequent releases copy the latest published source. Increase `revision` and leave `schemaVersion` at 1.
 2. In `levels`, edit an existing entry or copy one with a new unique `id`. Each contains a title, artwork key, lesson and quiz. `b-mtk-1` demonstrates multiple practice steps. `b-bhs-1` demonstrates a timed quiz.
-3. In `paths`, add the new ID and its XP cap at the desired position. For example, append `{"id":"b-mtk-3","xp":20}` to the `levels` array on `b-mtk` after creating that level. Reuse the ID on other paths to share material. Progress is scoped to the child, grade, path and level.
+3. In `paths`, add the new ID and its XP cap and a nonnegative integer coin award at the desired position. For example, append `{"id":"b-mtk-3","xp":20,"coins":10}` to the `levels` array on `b-mtk` after creating that level. Reuse the ID on other paths to share material. Progress is scoped to the child, grade, path and level.
 4. Check the draft, then publish it locally. Run the commands from the API root.
 
 ```sh
@@ -211,6 +213,10 @@ The first completion on a fresh profile returns
 {"attemptId":"sample-001","firstCorrect":3,"total":3,"stars":3,"earnedXp":35,"levelXp":35}
 ```
 
+Save the optional `completedDay` with the attempt when play ends. It is the number of calendar days since 1970-01-01 in Jakarta, computed as `Math.floor((Date.now() + 7 * 3600000) / 86400000)`. Include it unchanged on retries. Omit it for undated older attempts. Future days are ignored for streaks. The Worker cannot verify offline device clocks.
+
+On the first confirmed completion of a grade, path and level, the child earns the coins from that revision even at zero XP. Migration 0007 credits each earlier completed level 10 coins once. Replays count toward streaks and never pay more coins. Accessory spending uses one conditional insert, with one saved purchase price per child and item. Withdrawing consent or deleting the family removes purchases and receipts.
+
 Queue the original child ID, downloaded grade, revision, attempt ID and answers together. Send that grade as `expectedGrade` when connectivity returns, even after switching siblings. The server checks it against the selected child's current grade. It cannot override a grade.
 
 The Worker regrades the exact revision. Send the draw in play order, followed by corrections for missed questions in the same order until the threshold is reached. Each submission accepts up to 100 answer entries including corrections. D1 stores the receipt and request digest. Raw answers stay on the device.
@@ -231,4 +237,4 @@ For a 409 response, use its `code` to decide what to do.
 
 `bun run check` generates Worker types, type-checks, tests the CLI and HTTP behavior against isolated local D1, and builds a minified dry run. `bun run test` runs both test suites. See [the glossary](CONTEXT.md) for learning and reward terms.
 
-This repository supplies the local backend. Flutter still reads its bundled data. Mobile integration still needs to connect parent sessions, map local child IDs to server IDs, save the download context and sync offline answers with elapsed times.
+The connected Flutter app uses these endpoints. Its standalone preview keeps bundled content and simulated rewards on the device.

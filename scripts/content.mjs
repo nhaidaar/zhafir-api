@@ -22,7 +22,14 @@ try {
     const { publish } = await import("../src/modules/curriculum/controller.ts")
     const platform = await getPlatformProxy({ configPath: "wrangler.jsonc", remoteBindings: false })
     try {
-      result = await publish(platform.env.DB, catalog, action)
+      // Pre-publication demo attempts reference revision 1. Revision 2 only adds coins.
+      if (action === "seed" && catalog.revision === 2 &&
+          await platform.env.DB.prepare("SELECT 1 FROM attempts WHERE NOT EXISTS (SELECT 1 FROM publications) LIMIT 1").first()) {
+        await publish(platform.env.DB, { ...catalog, revision: 1 }, "seed")
+        result = await publish(platform.env.DB, catalog)
+      } else {
+        result = await publish(platform.env.DB, catalog, action)
+      }
     } finally {
       await platform.dispose()
     }

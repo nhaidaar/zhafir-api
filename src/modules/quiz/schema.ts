@@ -19,6 +19,9 @@ export const Submission = Schema.Struct({
   pathId: Id,
   levelId: Id,
   revision: Positive,
+  completedDay: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+    description: "Calendar days since 1970-01-01 in Asia/Jakarta, saved when the quiz finished.",
+  })),
   expectedGrade: Grade.annotate({
     description: "The grade saved with the downloaded level. A mismatch cannot award XP.",
   }),

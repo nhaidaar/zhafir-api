@@ -29,6 +29,7 @@ export function stops(db: Db, grade: number, id: string) {
       details: maps.details,
       position: placements.position,
       xp: placements.xp,
+      coins: placements.coins,
       content: packages.content,
     })
     .from(maps)

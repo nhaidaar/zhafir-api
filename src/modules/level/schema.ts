@@ -1,6 +1,6 @@
 import { Schema, SchemaTransformation } from "effect"
 import { HttpApiSchema } from "effect/http-api"
-import { Grade, Id, Level, Positive } from "../curriculum/schema"
+import { Coins, Grade, Id, Level, Positive } from "../curriculum/schema"
 
 export const childHeaders = {
   "x-child-id": Id.annotate({
@@ -20,6 +20,7 @@ export const LevelPackage = Schema.Struct({
   pathId: Id,
   position: Positive,
   xp: Positive,
+  coins: Coins,
   ...Level.fields,
 })
 
