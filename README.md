@@ -40,7 +40,7 @@ The plan and deploy scripts pass the same stage and [environment file](https://a
 ### Staging API
 
 1. On a fresh checkout, copy `.env.example` to `.env.staging` once. Keep `RESEND_ENABLED=0` for read-only staging. Run `bun run check` and `bun run plan:staging`. The stack validates `content/catalog.json` and writes a generated SQL import to the ignored `.alchemy/` directory.
-2. After approval, run `bun run deploy:staging`. Alchemy applies the numbered migrations to `zhafir-db-staging`, imports the catalog and binds the database to `zhafir-api-staging` as `DB`. Alchemy skips unchanged SQL files. Increase the catalog revision for every content change. A repeated primary key fails the import to protect published material.
+2. After approval, run `bun run deploy:staging`. Alchemy applies the numbered migrations to `zhafir-api-db-staging`, imports the catalog and binds the database to `zhafir-api-staging` as `DB`. Alchemy skips unchanged SQL files. Increase the catalog revision for every content change. A repeated primary key fails the import to protect published material.
 3. Check the staging URL after DNS and TLS are ready. Expect a healthy Worker, a Matematika path and two levels on the sample map.
 
 ```sh

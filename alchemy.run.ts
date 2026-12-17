@@ -30,7 +30,7 @@ export default Alchemy.Stack(
       yield* fs.writeFileString(seed, sql).pipe(Effect.orDie);
 
       const db = yield* Cloudflare.D1.Database("Database", {
-        name: "zhafir-db-staging",
+        name: "zhafir-api-db-staging",
         migrations: "./migrations",
         importFiles: [seed],
       });
