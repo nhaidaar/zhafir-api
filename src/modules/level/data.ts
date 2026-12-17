@@ -19,6 +19,7 @@ export const find = Effect.fn(function* (
       revision: placements.revision,
       position: placements.position,
       xp: placements.xp,
+      coins: placements.coins,
       content: packages.content,
     })
     .from(placements)

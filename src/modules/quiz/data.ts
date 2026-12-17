@@ -4,7 +4,7 @@ import { children, receipts } from "../../database/schema"
 import { Database } from "../../database/service"
 import { QuizUnavailable } from "./error"
 
-type Attempt = Omit<typeof receipts.$inferInsert, "earnedXp" | "levelXp">
+type Attempt = Omit<typeof receipts.$inferInsert, "earnedXp" | "levelXp" | "earnedCoins">
 const unavailable = Effect.mapError(() => new QuizUnavailable())
 
 export const best = Effect.fn(function* (attempt: Attempt) {
@@ -26,7 +26,7 @@ function sameLevel({ profileId, grade, pathId, levelId }: Attempt) {
   )
 }
 
-export const record = Effect.fn(function* (attempt: Attempt, previous: number, earned: number) {
+export const record = Effect.fn(function* (attempt: Attempt, previous: number, earned: number, coins: number) {
   const { db } = yield* Database
   const {
     profileId,
@@ -46,6 +46,7 @@ export const record = Effect.fn(function* (attempt: Attempt, previous: number, e
     .select({ xp: receipts.levelXp })
     .from(receipts)
     .where(and(sameLevel(attempt), gt(receipts.levelXp, previous)))
+  const first = notExists(db.select({ id: receipts.attemptId }).from(receipts).where(sameLevel(attempt)))
   const candidate = db
     .select({
       profileId: children.id,
@@ -60,6 +61,8 @@ export const record = Effect.fn(function* (attempt: Attempt, previous: number, e
       stars: sql`${stars}`.as("stars"),
       earnedXp: sql`${earned}`.as("earnedXp"),
       levelXp: sql`${previous + earned}`.as("levelXp"),
+      completedDay: sql`${attempt.completedDay ?? null}`.as("completedDay"),
+      earnedCoins: sql`case when ${first} then ${coins} else 0 end`.as("earnedCoins"),
     })
     .from(children)
     .where(and(eq(children.id, profileId), eq(children.grade, grade), notExists(improved)))

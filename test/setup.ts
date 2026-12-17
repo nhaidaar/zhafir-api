@@ -12,7 +12,7 @@ declare module "vitest" {
   }
 }
 
-const catalog = readCatalog(sample)
+const catalog = readCatalog({ ...sample, revision: 1 })
 beforeEach(async () => {
   await reset()
   await applyD1Migrations(env.DB, inject("migrations"))

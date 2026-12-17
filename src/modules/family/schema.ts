@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Grade, Id } from "../curriculum/schema"
+import { Coins, Grade, Id } from "../curriculum/schema"
 import { Code } from "../auth/schema"
 
 export const Pin = Schema.String.check(Schema.isPattern(/^[0-9]{6}$/u))
@@ -57,3 +57,14 @@ export const QuizSummary = Schema.Struct({
   earnedXp: Schema.Int,
 })
 export const Confirmation = Schema.Struct({ confirm: Schema.Literal(true), code: Code })
+
+export const Purchase = Schema.Struct({
+  item: Schema.Literals(["bow", "hat", "crown"]),
+  price: Coins,
+})
+export const Rewards = Schema.Struct({
+  prices: Schema.Record(Schema.String, Coins),
+  owned: Schema.Array(Id),
+  balance: Schema.Int,
+  days: Schema.Array(Schema.Int),
+})

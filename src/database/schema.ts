@@ -39,6 +39,7 @@ export const placements = sqliteTable("placements", {
   ...location(),
   position: integer().notNull(),
   xp: integer().notNull(),
+  coins: integer().notNull(),
 })
 
 const receipt = () => ({
@@ -54,7 +55,11 @@ const receipt = () => ({
   levelXp: integer("level_xp").notNull(),
 })
 export const attempts = sqliteTable("attempts", receipt())
-export const receipts = sqliteTable("receipts", receipt())
+export const receipts = sqliteTable("receipts", {
+  ...receipt(),
+  completedDay: integer("completed_day"),
+  earnedCoins: integer("earned_coins").notNull(),
+})
 
 export const limits = sqliteTable("auth_limits", {
   key: text().primaryKey(),
@@ -75,4 +80,10 @@ export const children = sqliteTable("children", {
   avatar: text().$type<"bird" | "orange" | "sprout" | "earth">().notNull(),
   companion: text().$type<"rubi" | "bilu" | "luna">().notNull(),
   consentedAt: text("consented_at").notNull(),
+})
+
+export const purchases = sqliteTable("purchases", {
+  childId: text("child_id").notNull(),
+  item: text().notNull(),
+  price: integer().notNull(),
 })

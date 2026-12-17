@@ -21,7 +21,9 @@ const make = Effect.gen(function* () {
         levelId,
         revision,
         answers.map((a) => [a.questionId, a.input, a.elapsedMs]),
+        ...(body.completedDay === undefined ? [] : [body.completedDay]),
       ])
+      const today = Math.floor((Date.now() + 7 * 3600000) / 86400000)
       const digest = createHash("sha256").update(content).digest()
       const { targetXp, ...result } = score
       const attempt = {
@@ -32,11 +34,13 @@ const make = Effect.gen(function* () {
         revision,
         grade: level.grade,
         digest,
+        completedDay: body.completedDay !== undefined && body.completedDay <= today
+          ? body.completedDay : null,
         ...result,
       }
       for (let retry = 0; retry < 5; retry++) {
         const previous = yield* data.best(attempt)
-        const row = yield* data.record(attempt, previous, Math.max(0, targetXp - previous))
+        const row = yield* data.record(attempt, previous, Math.max(0, targetXp - previous), level.coins)
         if (!row) return yield* new LevelNotFound()
         if (!row.receipt) continue
         if (row.receipt.grade !== level.grade || !digest.equals(Buffer.from(row.receipt.digest))) {

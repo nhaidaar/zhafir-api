@@ -4,8 +4,10 @@ import { sha256 } from "@noble/hashes/sha2.js"
 import { Context, Effect, Layer } from "effect"
 import { AuthService, Parent } from "../auth/service"
 import * as data from "./data"
-import { ChildNotFound, FamilyUnavailable, PinRejected } from "./error"
-import type { Changes, NewChild } from "./schema"
+import { ChildNotFound, FamilyUnavailable, PinRejected, PurchaseConflict } from "./error"
+import type { Changes, NewChild, Purchase } from "./schema"
+
+const prices = { bow: 10, hat: 20, crown: 30 }
 
 const make = Effect.gen(function* () {
   const auth = yield* AuthService
@@ -32,6 +34,11 @@ const make = Effect.gen(function* () {
       return yield* new PinRejected()
     }
     yield* data.clearLimit((yield* auth.digest)(key))
+  })
+  const rewards = Effect.fn(function* (id: string) {
+    const row = yield* data.rewards((yield* Parent).id, id)
+    if (!row) return yield* new ChildNotFound()
+    return { ...row, prices }
   })
   return {
     verifyPin,
@@ -62,6 +69,16 @@ const make = Effect.gen(function* () {
           : [{ grade, pathId, levelId, bestXp, bestStars }],
       )
       return { levels }
+    }),
+    rewards,
+    purchase: Effect.fn(function* (id: string, purchase: typeof Purchase.Type) {
+      const parentId = (yield* Parent).id
+      if (purchase.price === prices[purchase.item]) {
+        yield* data.purchase(parentId, id, purchase.item, prices[purchase.item])
+      }
+      const result = yield* rewards(id)
+      if (!result.owned.includes(purchase.item)) return yield* new PurchaseConflict()
+      return result
     }),
     history: Effect.fn(function* (id: string) {
       const parentId = (yield* Parent).id

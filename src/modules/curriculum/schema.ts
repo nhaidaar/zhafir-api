@@ -2,6 +2,7 @@ import { Schema } from "effect"
 
 export const Id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/u))
 export const Grade = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 6 }))
+export const Coins = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 export const Positive = Schema.Int.check(Schema.isGreaterThan(0))
 const Text = Schema.String.check(Schema.isPattern(/\S/u))
 const Art = Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/u))
@@ -76,7 +77,7 @@ const Path = Schema.Struct({
   element: Text,
   objective: Text,
   topic: Schema.optionalKey(Topic),
-  levels: Schema.NonEmptyArray(Schema.Struct({ id: Id, xp: Positive })),
+  levels: Schema.NonEmptyArray(Schema.Struct({ id: Id, xp: Positive, coins: Coins })),
 })
 const Catalog = Schema.Struct({
   schemaVersion: Schema.Literal(1),

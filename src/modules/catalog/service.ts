@@ -24,12 +24,13 @@ const make = Effect.gen(function* () {
       const rows = yield* data.stops(db, grade, pathId)
       const first = rows[0]
       if (!first) return yield* new PathNotFound()
-      const levels = rows.map(({ content: { id, title, art }, position, xp }) => ({
+      const levels = rows.map(({ content: { id, title, art }, position, xp, coins }) => ({
         id,
         title,
         art,
         position,
         xp,
+        coins,
       }))
       return { ...first.details, grade, pathId, revision: first.revision, levels }
     }),

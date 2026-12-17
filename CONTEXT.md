@@ -57,3 +57,15 @@ The scores, stars and XP gains for a child’s completed attempts across devices
 **XP**
 
 A regular completion earns the level cap. Timed XP is the cap multiplied by the fraction of questions answered correctly on the first try before timeout, rounded down. Only an improved replay earns the difference.
+
+**Koin (coins)**
+
+A child earns the level’s coins once on first confirmed completion, even at zero XP. The same level in another grade or path has its own reward. Replays leave coins unchanged.
+
+**Hari berturut-turut (daily streak)**
+
+Consecutive days with at least one completed quiz, including replays, counted in Jakarta time. After a missed day the next quiz starts a new streak. The child keeps the best streak.
+
+**Aksesori (accessory)**
+
+A cosmetic item a child buys once with coins and can use with any companion. A companion wears one item at a time.

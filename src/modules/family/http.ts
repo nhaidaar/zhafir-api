@@ -7,7 +7,7 @@ import {
   OpenApi,
 } from "effect/http-api"
 import { FamilyAuth } from "../auth/http"
-import { Pin, NewChild, Changes, Details, CompletedLevel, QuizSummary, Confirmation } from "./schema"
+import { Purchase, Rewards, Pin, NewChild, Changes, Details, CompletedLevel, QuizSummary, Confirmation } from "./schema"
 import { Id } from "../curriculum/schema"
 import { RateLimited, Code } from "../auth/schema"
 
@@ -26,6 +26,17 @@ export const family = HttpApiGroup.make("family")
       }),
       error: [HttpApiError.NotFound, HttpApiError.ServiceUnavailable],
     }).annotate(OpenApi.Summary, "Restore all completed levels, including zero-XP completions"),
+    HttpApiEndpoint.get("rewards", "/family/children/:childId/rewards", {
+      params: { childId: Id },
+      success: HttpApiSchema.WithHeaders(Rewards, { "cache-control": Schema.String }),
+      error: [HttpApiError.NotFound, HttpApiError.ServiceUnavailable],
+    }).annotate(OpenApi.Summary, "Restore confirmed rewards across all grades"),
+    HttpApiEndpoint.post("purchase", "/family/children/:childId/purchases", {
+      params: { childId: Id },
+      payload: Purchase,
+      success: HttpApiSchema.WithHeaders(Rewards, { "cache-control": Schema.String }),
+      error: [HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.ServiceUnavailable],
+    }).annotate(OpenApi.Summary, "Buy a companion accessory once at the displayed price"),
     HttpApiEndpoint.get("history", "/family/children/:childId/history", {
       params: { childId: Id },
       success: HttpApiSchema.WithHeaders(Schema.Struct({ attempts: Schema.Array(QuizSummary) }), {

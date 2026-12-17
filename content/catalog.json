@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 1,
+  "revision": 2,
   "subjects": [
     {
       "id": "mtk",
@@ -37,11 +37,13 @@
       "levels": [
         {
           "id": "a-mtk-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "a-mtk-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -58,11 +60,13 @@
       "levels": [
         {
           "id": "a-bhs-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "a-bhs-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -79,11 +83,13 @@
       "levels": [
         {
           "id": "a-pkn-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "a-pkn-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -99,11 +105,13 @@
       "levels": [
         {
           "id": "b-mtk-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "b-mtk-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -120,11 +128,13 @@
       "levels": [
         {
           "id": "b-bhs-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "b-bhs-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -141,11 +151,13 @@
       "levels": [
         {
           "id": "b-pkn-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "b-pkn-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -168,11 +180,13 @@
       "levels": [
         {
           "id": "b-alam-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "b-alam-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -195,11 +209,13 @@
       "levels": [
         {
           "id": "b-sjr-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "b-sjr-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -216,11 +232,13 @@
       "levels": [
         {
           "id": "c-mtk-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "c-mtk-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -237,11 +255,13 @@
       "levels": [
         {
           "id": "c-bhs-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "c-bhs-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -258,11 +278,13 @@
       "levels": [
         {
           "id": "c-pkn-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "c-pkn-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -285,11 +307,13 @@
       "levels": [
         {
           "id": "c-alam-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "c-alam-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -312,11 +336,13 @@
       "levels": [
         {
           "id": "c-sjr-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "c-sjr-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         }
       ]
     },
@@ -332,39 +358,48 @@
       "levels": [
         {
           "id": "b-mtk-1",
-          "xp": 35
+          "xp": 35,
+          "coins": 10
         },
         {
           "id": "b-mtk-2",
-          "xp": 15
+          "xp": 15,
+          "coins": 10
         },
         {
           "id": "4-mtk-3",
-          "xp": 25
+          "xp": 25,
+          "coins": 10
         },
         {
           "id": "4-mtk-4",
-          "xp": 25
+          "xp": 25,
+          "coins": 10
         },
         {
           "id": "4-mtk-5",
-          "xp": 25
+          "xp": 25,
+          "coins": 10
         },
         {
           "id": "4-mtk-6",
-          "xp": 25
+          "xp": 25,
+          "coins": 10
         },
         {
           "id": "4-mtk-7",
-          "xp": 25
+          "xp": 25,
+          "coins": 10
         },
         {
           "id": "4-mtk-8",
-          "xp": 25
+          "xp": 25,
+          "coins": 10
         },
         {
           "id": "4-mtk-9",
-          "xp": 25
+          "xp": 25,
+          "coins": 10
         }
       ]
     }
