@@ -45,6 +45,7 @@ export default Alchemy.Stack(
         env: enableEmail
           ? {
               DB: db,
+              MEDIA: bucket,
               LOCAL_AUTH: "0",
               BETTER_AUTH_URL: `https://${domain}`,
               BETTER_AUTH_SECRET: authSecret,

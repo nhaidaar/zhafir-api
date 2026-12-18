@@ -1,6 +1,6 @@
 import { Schema, SchemaTransformation } from "effect"
 import { HttpApiSchema } from "effect/http-api"
-import { Coins, Grade, Id, Level, Positive } from "../curriculum/schema"
+import { BundledIllustration, Coins, Grade, Id, Level, Positive } from "../curriculum/schema"
 
 export const childHeaders = {
   "x-child-id": Id.annotate({
@@ -22,6 +22,15 @@ export const LevelPackage = Schema.Struct({
   xp: Positive,
   coins: Coins,
   ...Level.fields,
+  lesson: Schema.Struct({
+    ...Level.fields.lesson.fields,
+    artwork: Schema.NonEmptyArray(
+      Schema.Union([
+        BundledIllustration,
+        Schema.String.check(Schema.isPattern(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/u)),
+      ]),
+    ),
+  }),
 })
 
 export const Locked = Schema.Struct({ code: Schema.Literal("LevelLocked") }).pipe(

@@ -344,3 +344,33 @@ it("accepts a published level with a new ID, using its own XP cap and position",
   expect(await completed.json()).toMatchObject({ earnedXp: 20 })
   expect((await get(orchard, 3)).status).toBe(200)
 })
+
+it("delivers only revision-pinned PNGs with an unlocked download", async () => {
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+  const key = "illustrations/431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460"
+  const next = structuredClone(sample)
+  next.revision = 2
+  next.levels.find((l) => l.id === "b-mtk-1")!.lesson.artwork = [key]
+  next.levels.find((l) => l.id === "b-mtk-2")!.lesson.artwork = [key]
+  await publish(env.DB, readCatalog(next))
+  expect((await get(orchard)).status).toBe(401)
+  expect((await get("/paths/b-mtk/levels/b-mtk-2", 3)).status).toBe(409)
+  expect((await get(orchard, 3)).status).toBe(503)
+  await env.MEDIA.put(key, "wrong contents")
+  expect((await get(orchard, 3)).status).toBe(503)
+  await env.MEDIA.put(
+    key,
+    Uint8Array.from(atob(png), (c) => c.charCodeAt(0)),
+  )
+  expect(await (await get(orchard, 3)).json()).toMatchObject({
+    lesson: { artwork: ["data:image/png;base64," + png] },
+  })
+  await publish(env.DB, readCatalog({ ...sample, revision: 3 }))
+  expect(await (await get(orchard + "?revision=2", 3)).json()).toMatchObject({
+    lesson: { artwork: ["data:image/png;base64," + png] },
+  })
+  expect(await (await get(orchard + "?revision=1", 3)).json()).toMatchObject({
+    lesson: sample.levels.find((l) => l.id === "b-mtk-1")!.lesson,
+  })
+})
