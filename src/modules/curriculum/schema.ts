@@ -6,9 +6,14 @@ export const Coins = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 export const Positive = Schema.Int.check(Schema.isGreaterThan(0))
 const Text = Schema.String.check(Schema.isPattern(/\S/u))
 const Art = Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/u))
-const Illustration = Schema.String.check(
+export const BundledIllustration = Schema.String.check(
   Schema.isPattern(/^(subjects|objects|levels)\/[a-z0-9-]+$/u),
 )
+export const illustrationKey = /^illustrations\/[0-9a-f]{64}$/u
+const Illustration = Schema.Union([
+  BundledIllustration,
+  Schema.String.check(Schema.isPattern(illustrationKey)),
+])
 const Label = Text.check(Schema.isMaxLength(128))
 const options = Schema.NonEmptyArray(Label).check(Schema.isMaxLength(30))
 const picture = Schema.String.check(Schema.isPattern(/^(subjects|objects)\/[a-z0-9-]+$/u))

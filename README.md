@@ -67,7 +67,7 @@ To enable the **full staging API**, set these values in `.env.staging`. Alchemy 
 | `RESEND_API_KEY` | Sending-only key named `zhafir-staging`, restricted to the verified domain `zhafir.naufal.work` |
 | `RESEND_FROM` | `"Zhafir (Staging) <noreply@zhafir.naufal.work>"` |
 
-Review `bun run plan:staging` before requesting deployment approval. The full API plan includes the D1 binding and five auth and email settings.
+Review `bun run plan:staging` before requesting deployment approval. The full API plan includes the DB and MEDIA bindings and five auth and email settings.
 
 Production currently defines only R2. When the production API is ready, use the same variable names in `.env.production` with a separate Better Auth secret and a separate `zhafir-production` Resend key. Both keys use the same verified domain. Set the production sender to `"Zhafir <noreply@zhafir.naufal.work>"`.
 
@@ -79,7 +79,8 @@ Only the staging API hostname is configured by this change.
 | --- | --- | --- |
 | Web and CMS (`/admin`) | `zhafir-staging.naufal.work` | `zhafir.naufal.work` |
 | API | `api.zhafir-staging.naufal.work` | `api.zhafir.naufal.work` |
-| Public bucket content | `bucket.zhafir-staging.naufal.work` | `bucket.zhafir.naufal.work` |
+
+Keep R2 private. Curriculum artwork has no public hostname.
 
 ## Try a family locally
 
@@ -175,6 +176,10 @@ Each question needs a unique ID within its bank, a type, prompt, answers, hint a
 | `fill_blank` | Use `text`, `number`, `decimal`, `bank` or `tiles` for `mode`. Send one value, or one letter per tile in play order. Provide `options` for a word bank. Decimals accept a comma or point. |
 
 ## Preview and download
+
+Lesson artwork can reference up to four static PNGs per lesson, each at most 256 KiB and 1024 × 1024. The web release tool archives reviewed bytes under `illustrations/<sha256>` in the private API bucket. Before deploying a catalog with new images, run the separately approved `bun run media:staging <candidate> <digest>` from zhafir-web and confirm the upload succeeded. Keep all historical objects. Roll out a compatible Flutter client before releasing lessons with uploads.
+
+Only unlocked level downloads read these keys via MEDIA. The Worker verifies the digest and returns each PNG as a data URI in lesson.artwork. A missing or changed object returns 503. Quiz submissions do not read R2.
 
 Public subjects and maps show metadata only. The map returns the current revision. A download uses the profile's grade and requires the preceding level to be complete. It includes practice and quiz answers for offline feedback, so store the package only with that profile. Omit the revision to fetch the latest package.
 

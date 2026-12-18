@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer"
+import { illustrationKey } from "../curriculum/schema"
 import { and, eq, max } from "drizzle-orm"
 import { Effect } from "effect"
 import { children, packages, placements, publications, receipts } from "../../database/schema"
@@ -73,3 +75,27 @@ export const completed = Effect.fn(function* (
     .pipe(Effect.mapError(() => new LevelUnavailable()))
   return rows.length > 0
 })
+
+// Resolve media only for authorized downloads. Quiz retries never depend on R2.
+export function downloadArtwork<T extends { lesson: { artwork: readonly string[] } }>(
+  media: R2Bucket,
+  level: T,
+) {
+  return Effect.tryPromise({
+    try: async () => {
+      const artwork = await Promise.all(
+        level.lesson.artwork.map(async (key) => {
+          if (!illustrationKey.test(key)) return key
+          const object = await media.get(key)
+          if (!object || object.size > 256 * 1024) throw new LevelUnavailable()
+          const bytes = await object.arrayBuffer()
+          const digest = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex")
+          if (key !== "illustrations/" + digest) throw new LevelUnavailable()
+          return "data:image/png;base64," + Buffer.from(bytes).toString("base64")
+        }),
+      )
+      return { ...level, lesson: { ...level.lesson, artwork } }
+    },
+    catch: () => new LevelUnavailable(),
+  })
+}

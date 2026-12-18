@@ -5,6 +5,7 @@ import { createWorker } from "../src/worker"
 const email = "parent@example.test"
 const settings = {
   DB: env.DB,
+  MEDIA: env.MEDIA,
   LOCAL_AUTH: "0",
   BETTER_AUTH_SECRET: crypto.randomUUID(),
   BETTER_AUTH_URL: "https://api.zhafir-staging.naufal.work",

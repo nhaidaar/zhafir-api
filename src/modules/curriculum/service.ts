@@ -1,4 +1,4 @@
-import { decimal, integer, decodeCatalog, type Catalog } from "./schema"
+import { illustrationKey, decimal, integer, decodeCatalog, type Catalog } from "./schema"
 import { Effect } from "effect"
 import * as data from "./data"
 import { InvalidCatalog, PublicationConflict } from "./error"
@@ -46,6 +46,8 @@ export function readCatalog(input: unknown) {
     if (!used.has(level.id))
       throw new InvalidCatalog({ message: level.id + ": missing from all paths" })
     const { lesson, quiz } = level
+    if (lesson.artwork.filter((key) => illustrationKey.test(key)).length > 4)
+      throw new InvalidCatalog({ message: level.id + " exceeds four uploaded illustrations" })
     const count = quiz.count ?? quiz.questions.length
     if (count > quiz.questions.length || count > 100)
       throw new InvalidCatalog({ message: level.id + ": invalid quiz count" })

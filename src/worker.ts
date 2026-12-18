@@ -11,9 +11,16 @@ import { families } from "./modules/family/controller"
 import { downloads } from "./modules/level/controller"
 import { submissions } from "./modules/quiz/controller"
 
-export function createWorker(bindings: { DB: D1Database }) {
+export function createWorker(bindings: { DB: D1Database; MEDIA: R2Bucket }) {
   const routes = HttpApiBuilder.layer(api, { openapiPath: "/openapi.json" }).pipe(
-    Layer.provide([catalogHandlers, login, devices, families, downloads, submissions]),
+    Layer.provide([
+      catalogHandlers,
+      login,
+      devices,
+      families,
+      downloads(bindings.MEDIA),
+      submissions,
+    ]),
     Layer.provide([familyAuth, HttpApiMiddleware.layerProblemDetails()]),
     Layer.provide(AuthService.layer),
     Layer.provide(configuration(bindings)),
